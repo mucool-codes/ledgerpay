@@ -83,29 +83,36 @@ reserved, and IPv4 addresses hidden inside IPv6 (`::ffff:10.0.0.1`, NAT64). Odd 
 as `http://2130706433/` (an integer for 127.0.0.1) are resolved by the operating system first,
 so they are caught too. Userinfo (`user:pass@`) and non-http(s) schemes are refused.
 
-The check is meant to run twice (the second part is **not in place yet**, see below):
+The check runs twice:
 1. **At registration** (`POST /v1/merchants`): the merchant gets a 422 `invalid_webhook_url`.
    A host that does not resolve yet is allowed through, because DNS may not exist yet.
-2. **Right before every send**, in `services/webhook_dispatcher`. **Status: missing.** The
-   dispatcher does not call the guard yet; the Events thread adds it in a small follow-up PR
-   after this one merges. Until then a merchant whose hostname changes after registration is
-   not caught. It is needed because DNS can change after
-   registration (a hostname that was public when registered can later point inside our
-   network: "DNS rebinding"). The dispatcher must also never follow redirects, since a public
-   URL can answer `302 -> http://169.254.169.254/`.
+2. **Right before every send** (`services/webhook_dispatcher/safe_http.py`), because DNS can
+   change after registration. A refused or unresolvable host is a failed attempt: no request is
+   made, the attempt is logged, and the normal retries and dead-letter steps follow.
 
-The local exception: Compose's test merchant lives on a private address, so
-`LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS=true` is set **only** in `infra/compose/payments-api.yml`.
-The default is false and the Terraform/EC2 deployment must not set it.
+*DNS rebinding:* the send connects to one of the IP addresses the check approved, not to the
+hostname, so there is no second lookup for a hostile DNS server to answer differently. The
+hostname is still used for the `Host` header and for the TLS certificate check.
+
+*Other ways around the check:* redirects are never followed (a public URL could answer
+`302 -> http://169.254.169.254/`), and proxy settings from the environment are ignored,
+because a proxy would do its own DNS lookup.
+
+*The local exception:* Compose's test merchant lives on a private address, so
+`infra/compose/payments-api.yml` and `infra/compose/webhook-dispatcher.yml` set
+`LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS=true`. The default is false. Production layers its overlay
+on those same files, so `infra/docker-compose.prod.yml` sets it back to `false`, and the CI step
+`scripts/check_prod_compose.py` renders the merged production config and fails if any service
+has it on. (Before that check existed, the merged config did have it on; it was found before
+any deployment.)
 
 *Tests:* `tests/unit/test_netguard.py` (every address class), `test_private_webhook_urls_are_
-rejected_at_registration`, `test_private_url_exception_is_explicit`.
+rejected_at_registration`, `test_private_url_exception_is_explicit`,
+`tests/unit/test_webhook_safe_http.py` (connects to the checked address, certificate check,
+redirects), `test_private_address_is_a_failed_attempt_with_no_request`.
 
-*Left over:* the check and the connection are two separate DNS lookups, so a hostile DNS server
-can still answer differently the second time (a small time-of-check/time-of-use gap). The full
-fix is to connect to the exact IP that was validated; the dispatcher can do that by passing the
-returned address list to its HTTP client. An egress firewall rule on the EC2 security group that
-blocks private ranges would close it for good (not in place yet).
+*Left over:* the application is the only layer that enforces this. An egress firewall rule that
+blocks private ranges would be a second one (not in place yet).
 
 ### 5. Abuse and overload
 
@@ -137,5 +144,7 @@ load balancer path. *Left over:* one shared admin key, no per-person audit trail
 | Cache, revoke, no negative caching | same |
 | Circuit breaker states | `tests/unit/test_circuit_breaker.py`, same integration file |
 | SSRF address classes | `tests/unit/test_netguard.py` |
+| SSRF at send time, pinned address | `tests/unit/test_webhook_safe_http.py` |
+| SSRF exception off in production | `scripts/check_prod_compose.py` (CI step) |
 | No secrets in logs | `tests/integration/payments_api/test_log_secrecy.py` |
 | Graceful shutdown finishes in-flight requests | `test_hardening.py` |

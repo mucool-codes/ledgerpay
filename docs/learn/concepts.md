@@ -282,7 +282,8 @@ lets one probe call through to decide whether to close again.
 A hostname that points at a public address when you check it and at an internal address when you
 use it. Defence: check again right before connecting, and ideally connect to the address you
 checked.
-*Here:* the send-time check described in `docs/security.md`.
+*Here:* `post_to_checked_address` in `services/webhook_dispatcher/safe_http.py` checks before each
+send and connects to the checked address.
 *Interview:* "Why is validating a URL once at registration not enough?"
 
 ### Fail open versus fail closed
@@ -362,6 +363,20 @@ workers can share one queue table without waiting for each other.
 keeps per-payment order (ADR 005).
 *Interview:* "How do you build a job queue in Postgres?"
 
+### IP pinning with SNI
+Connect to an exact IP address you already checked, while telling TLS the original hostname (SNI,
+Server Name Indication) so the certificate is still verified against that name.
+*Here:* `services/webhook_dispatcher/safe_http.py`; `tests/unit/test_webhook_safe_http.py`.
+*Interview:* "You validated the hostname. How do you make sure the connection goes to the address
+you validated?"
+
+### Merged configuration (overlays)
+Production settings are often a small file layered over the base one. Keys the overlay does not
+mention keep their base value, so a "local only" setting reaches production unless it is overridden.
+Check the merged result, not the separate files.
+*Here:* `infra/docker-compose.prod.yml`; `scripts/check_prod_compose.py`.
+*Interview:* "How do you stop a development setting from reaching production?"
+
 ## Observability
 
 ### Trace context propagation (traceparent)
@@ -372,4 +387,3 @@ The receiver builds a child span from it, so both sides appear in one trace.
 *Here:* stored in `payments.outbox.traceparent`, copied into the Kafka envelope by the relay,
 and never sent to merchants. ADR 009.
 *Interview:* "How do you trace through a message queue?"
-

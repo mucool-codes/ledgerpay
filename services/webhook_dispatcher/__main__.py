@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import signal
+from functools import partial
 
 import httpx
 
 from libs.common.db import make_engine, make_session_factory
 from libs.common.logging import configure_logging, get_logger
+from libs.common.netguard import check_webhook_url
 from services.webhook_dispatcher.config import get_dispatcher_settings
 from services.webhook_dispatcher.deliver import Deliverer
-from services.webhook_dispatcher.runner import KafkaProducer, run_main_consumer, run_retry_consumer
+from services.webhook_dispatcher.runner import (
+    KafkaProducer,
+    run_main_consumer,
+    run_retry_consumer,
+    run_until_stopped,
+)
 
 
 async def main() -> None:
@@ -21,8 +28,9 @@ async def main() -> None:
     engine = make_engine()
     producer = KafkaProducer(cfg.kafka_bootstrap)
     await producer.start()
-    # follow_redirects stays off: a merchant URL must not bounce us to another host.
-    async with httpx.AsyncClient(follow_redirects=False) as http:
+    # No redirects (the target would be unchecked) and no proxy from the environment (it would
+    # do its own DNS lookup and bypass the checked address). See safe_http.py.
+    async with httpx.AsyncClient(follow_redirects=False, trust_env=False) as http:
         deliverer = Deliverer(
             make_session_factory(engine),
             http,
@@ -31,6 +39,7 @@ async def main() -> None:
             delays=cfg.retry_delays,
             max_attempts=cfg.webhook_max_attempts,
             timeout=cfg.webhook_timeout_seconds,
+            check_url=partial(check_webhook_url, allow_private=cfg.allow_private_webhook_urls),
         )
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
@@ -45,13 +54,12 @@ async def main() -> None:
             ),
         ]
         log.info("dispatcher_started")
-        await stop.wait()
-        log.info("dispatcher_stopping")
-        done, pending = await asyncio.wait(tasks, timeout=20)  # finish in-flight work
-        for t in pending:
-            t.cancel()
-    await producer.stop()
-    await engine.dispose()
+        try:
+            await run_until_stopped(tasks, stop)
+        finally:
+            log.info("dispatcher_stopped")
+            await producer.stop()
+            await engine.dispose()
 
 
 if __name__ == "__main__":
