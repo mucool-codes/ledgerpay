@@ -1,4 +1,4 @@
-# ADR 015: The idempotency lock is a fencing token, and a full server says so early
+# ADR 015: The idempotency lock is a fencing token, and a full server says so at the door
 
 Status: accepted (Proof thread). Extends ADR 004.
 
@@ -33,8 +33,14 @@ migration is needed. Saving the resume marker, completing the key and releasing 
 This covers all seven writes that take a key, because six share `Idempotency.run` and the seventh,
 creating a payment, uses the same functions. `test_lost_lock.py` goes through each of them.
 
-Also: a request now waits at most 5 seconds for a database connection, and then gets 503 `service_busy`
-with `Retry-After`. Before, it waited 30 seconds, as long as the lock, and then got a 500.
+Two limits keep an overloaded server out of that situation in the first place:
+
+- A request waits at most 5 seconds for a database connection, then gets 503 `service_busy` with
+  `Retry-After`. Before, it waited 30 seconds, as long as the lock, and then got a 500.
+- One process works on at most 100 requests at once (`LEDGERPAY_MAX_REQUESTS_IN_FLIGHT`). More are turned
+  away at the door with the same 503. With only the first limit the storm was correct but slow: every
+  request did a little work, gave up and started again. Health checks are always let in, because a busy
+  server must not be restarted.
 
 ## Can a lost key leave an authorization behind at the bank?
 
@@ -53,6 +59,9 @@ means.
 ## Consequences
 
 - A slow owner may do its work for nothing. It is never applied twice.
-- Correctness no longer depends on how long a request takes. The 5-second limit only makes lost locks
-  rare.
+- Correctness no longer depends on how long a request takes. The two limits only make lost locks rare
+  and let a full server finish work.
+- Requests turned away are counted in `/metrics` under the route `(turned away)`.
+- The limit is per process and fixed. If the bank is slow, 100 waiting requests fill it, and others are
+  refused until the circuit breaker opens.
 - Clients must treat 503 like 409: wait, then repeat with the same key.

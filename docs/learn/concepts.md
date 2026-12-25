@@ -522,3 +522,9 @@ A lock with a time limit can end while its owner is still working. A fencing tok
 changes every time the lock changes hands; a write that carries an old value is refused.
 *Here:* `locked_until` in `services/payments_api/repositories/idempotency.py`; ADR 015.
 *Interview:* "Your lock expired but the worker is still running. What can go wrong?"
+
+### Load shedding
+When a server is full, it refuses new requests at once and says when to come back, so that the requests
+it has accepted can finish. Without it, overload makes a server do less useful work, not just slower work.
+*Here:* `services/payments_api/admission.py`.
+*Interview:* "Traffic is ten times what you can handle. What should the server do?"

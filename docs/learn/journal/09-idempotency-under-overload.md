@@ -1,13 +1,15 @@
 # 09b. A bug the retry storm found: two payments for one idempotency key
 
-Thread: Proof. The storm itself is in journal 09 (the next pull request), with the result files from
-before and after this fix. Decision: [ADR 015](../../adr/015-idempotency-lock-as-a-fencing-token.md).
+Thread: Proof. The result files are [before](../../results/retry-storm-before.json) (it failed its checks),
+[with only the lock fix](../../results/retry-storm-lock-fix-only.json) and
+[after both fixes](../../results/retry-storm.json). The script that makes them comes with journal 09,
+in the next pull request. Decision: [ADR 015](../../adr/015-idempotency-lock-as-a-fencing-token.md).
 
 ## 1. What was built
 
 A fix for the most important promise of this project. Under heavy overload, one idempotency key could
 create two payments. Now a request that has lost its lock cannot save anything. The API also says
-"too busy, try again" after 5 seconds, where it used to wait 30 seconds and fail.
+"too busy, try again" at once when it is full, where requests used to wait 30 seconds and fail.
 
 ## 2. Why it was designed this way
 
@@ -17,11 +19,14 @@ create two payments. Now a request that has lost its lock cannot save anything. 
   proof is the lock's own end time. A takeover changes that time, so the old owner's value no
   longer matches.
 - **The check is inside the money transaction.** If it fails, everything in that transaction is undone.
+- **A full server turns requests away at the door.** Those it lets in finish. Letting everyone in means
+  that everyone waits and nobody finishes.
 - **A longer lock was rejected.** It would hide the bug until a worse day.
 
 ## 3. Concepts used
 
 [Fencing token](../concepts.md#fencing-token),
+[Load shedding](../concepts.md#load-shedding),
 [Lease](../concepts.md#lease-claim-with-an-expiry),
 [Connection pool](../concepts.md#connection-pool).
 
@@ -34,6 +39,9 @@ create two payments. Now a request that has lost its lock cannot save anything. 
 3. `services/payments_api/services/payments.py`, `create`: passes its claim to each step.
 4. `libs/common/db.py`, `POOL_WAIT_SECONDS`, and `services/payments_api/errors.py`, `_busy`: a full pool
    becomes a 503 with `Retry-After`.
+
+5. `services/payments_api/admission.py`: at most 100 requests at once in each process. Health checks are
+   always let in.
 
 ## 5. What went wrong and how it was fixed
 
@@ -57,11 +65,15 @@ create two payments. Now a request that has lost its lock cannot save anything. 
   and four special moments. On the old code 9 fail. Capture and void already passed, because the state
   machine refuses a second one.
 
+- **The first fix was right but slow.** With only the token and the 5-second wait, the storm passed every
+  check and still took 11 minutes. The API answered 503 about 126,000 times, many of them after some
+  of the work was done. With the limit at the door it took 2 minutes and 16 seconds.
+
 ## 6. Check it yourself
 
 ```bash
 .venv/bin/pytest tests/integration/payments_api/test_lost_lock.py               # 11 passed
-.venv/bin/pytest tests/integration/test_db_pool.py tests/unit/test_errors.py    # 5 passed
+.venv/bin/pytest tests/integration/test_db_pool.py tests/unit/test_errors.py tests/unit/test_admission.py   # 7 passed
 ```
 
 ## 7. Interview questions
@@ -74,5 +86,5 @@ create two payments. Now a request that has lost its lock cannot save anything. 
    overloaded pool. The token is right however long it takes.
 4. **How did you find this bug?** By load testing for correctness and not only for speed. After the
    storm I counted payments per key, and the count was wrong.
-5. **Why answer 503 quickly rather than wait?** A request that waits too long is work nobody is waiting for
+5. **Why refuse requests when the server is full?** A request that waits too long is work nobody is waiting for
    any more, and it holds a place in the queue. A quick 503 lets the client back off.
