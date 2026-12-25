@@ -22,7 +22,7 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy libs tests scripts migrations/env.py
+      - run: mypy libs services tests scripts migrations/env.py
 
   unit:
     runs-on: ubuntu-latest
@@ -43,7 +43,7 @@ jobs:
         with: {python-version: "3.12", cache: pip, cache-dependency-path: pyproject.toml}
       - run: pip install -e '.[dev]'
       # Testcontainers starts a real postgres:16 on the runner's Docker.
-      - run: pytest tests/integration -q --cov=libs --cov=scripts --cov-report=xml --cov-report=term
+      - run: pytest tests/integration -q --cov=libs --cov=services --cov=scripts --cov-report=xml --cov-report=term
       - uses: actions/upload-artifact@v4
         with: {name: coverage, path: coverage.xml}
 
