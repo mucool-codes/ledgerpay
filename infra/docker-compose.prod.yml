@@ -1,0 +1,58 @@
+# Production overlay for the single EC2 host. Used together with the base file:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml ...
+# What it changes: images come from ECR instead of being built, the database is RDS instead of
+# the local Postgres container, logs go to CloudWatch, and the API listens on host port 80.
+# Needs LEDGERPAY_IMAGE, AWS_REGION and the LEDGERPAY_* secrets in the environment; the
+# deploy script writes them to .env from SSM Parameter Store.
+name: ledgerpay
+
+x-prod: &prod
+  build: !reset null
+  image: ${LEDGERPAY_IMAGE:?set by infra/scripts/deploy.sh}
+  restart: unless-stopped
+  environment: &prod-env
+    LEDGERPAY_DATABASE_URL: ${LEDGERPAY_DATABASE_URL:?from SSM}
+    LEDGERPAY_ADMIN_API_KEY: ${LEDGERPAY_ADMIN_API_KEY:?from SSM}
+    LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?from SSM}
+  logging:
+    driver: awslogs
+    options:
+      awslogs-region: ${AWS_REGION:?set by infra/scripts/deploy.sh}
+      awslogs-group: /ledgerpay/app
+      tag: "{{.Name}}"
+
+services:
+  postgres:
+    profiles: ["local-only"]   # RDS replaces it; never started here
+
+  # One-shot jobs: no restart, and no wait for the (disabled) local Postgres.
+  migrate:
+    <<: *prod
+    restart: "no"
+    depends_on: !reset []
+  seed:
+    <<: *prod
+    restart: "no"
+
+  payments-api:
+    <<: *prod
+    ports: !override ["80:8000"]
+  outbox-relay: *prod
+  webhook-dispatcher: *prod
+  mock-acquirer: *prod
+  reconciler: *prod
+
+  kafka:
+    restart: unless-stopped
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"   # keeps the 4 GiB host from swapping
+    ports: !reset []
+  redis:
+    restart: unless-stopped
+    ports: !reset []
+  prometheus:
+    restart: unless-stopped
+    ports: !reset []
+  grafana:
+    restart: unless-stopped
+    ports: !reset []

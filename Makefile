@@ -1,4 +1,4 @@
-.PHONY: install up down logs migrate seed test test-unit lint fmt typecheck load chaos destroy
+.PHONY: tf-bootstrap tf-init tf-plan tf-apply tf-validate install up down logs migrate seed test test-unit lint fmt typecheck load chaos destroy
 COMPOSE = docker compose --env-file .env -f infra/docker-compose.yml
 
 install:            ## create .venv with dev dependencies
@@ -45,5 +45,26 @@ load:               ## k6 load tests (added by the proof thread)
 chaos:              ## kill-the-service tests (added by the proof thread)
 	@echo "chaos tests arrive with the proof thread (tests/chaos/)"; exit 1
 
-destroy:            ## tear down AWS (added by the cloud thread)
-	@echo "destroy arrives with the cloud thread (infra/terraform/)"; exit 1
+TF = terraform -chdir=infra/terraform
+
+tf-validate:        ## offline check of the Terraform code; needs no AWS account
+	terraform fmt -check -recursive infra/terraform
+	cd infra/terraform && terraform init -backend=false -input=false && terraform validate
+	cd infra/terraform/bootstrap && terraform init -backend=false -input=false && terraform validate
+
+tf-bootstrap:       ## ONCE: create the state bucket + lock table (uses your AWS login)
+	cd infra/terraform/bootstrap && terraform init && terraform apply
+	cd infra/terraform/bootstrap && terraform output -raw backend_config > ../backend.hcl
+
+tf-init:
+	$(TF) init -backend-config=backend.hcl
+
+tf-plan: tf-init    ## shows what would be created; changes nothing
+	$(TF) plan
+
+tf-apply: tf-init   ## creates the AWS environment (asks for confirmation); costs money
+	$(TF) apply
+
+destroy:            ## removes everything except the state bucket and lock table
+	$(TF) init -backend-config=backend.hcl
+	$(TF) destroy
