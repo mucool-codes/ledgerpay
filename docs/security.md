@@ -116,7 +116,7 @@ blocks private ranges would close it for good (not in place yet).
   failed, for 30 seconds, so our workers are not tied up waiting on timeouts. New payments get
   `503 acquirer_unavailable` with `Retry-After`. Test: `test_open_breaker_fails_fast_with_503_...`.
 - **Redis is down:** the limiter **fails open** and lookups fall back to PostgreSQL (see
-  ADR 006). The API stays up but is briefly unprotected by rate limits. We chose availability
+  ADR 007). The API stays up but is briefly unprotected by rate limits. We chose availability
   of payments over strict limiting, and log `rate_limiter_unavailable` so it is visible.
 
 *Left over:* unauthenticated requests (bad keys) are not rate limited per key, since there is no

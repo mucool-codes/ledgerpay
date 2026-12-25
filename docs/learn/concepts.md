@@ -287,7 +287,7 @@ checked.
 ### Fail open versus fail closed
 When a protective component breaks, either let traffic through (open) or block it (closed).
 Open favours availability, closed favours safety. Write the choice down per component.
-*Here:* the limiter and cache fail open; see ADR 006.
+*Here:* the limiter and cache fail open; see ADR 007.
 *Interview:* "Your rate limiter's Redis is down. Do you serve requests?"
 
 ### Graceful shutdown

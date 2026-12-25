@@ -20,7 +20,7 @@ is updated by every pull request, so it always lists what has actually merged.
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
    Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
-   006 (Redis fails open; the breaker is per process). The threat model is
+   007 (Redis fails open; the breaker is per process). The threat model is
    [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).

@@ -1,4 +1,4 @@
-# ADR 006: Redis fails open, and the circuit breaker lives in each process
+# ADR 007: Redis fails open, and the circuit breaker lives in each process
 
 Status: accepted (stage 4)
 

@@ -43,7 +43,7 @@ API servers with different clocks still agree.
 
 **Why does the limiter fail open?** If Redis is down, the choice is between "no rate limits for
 a while" and "every request rejected". Payments matter more than throttling, and PostgreSQL still
-checks every key, so we keep serving and log it. This is [ADR 006](../../adr/006-redis-fails-open-and-breaker-is-per-process.md).
+checks every key, so we keep serving and log it. This is [ADR 007](../../adr/007-redis-fails-open-and-breaker-is-per-process.md).
 
 **Why cache only successful lookups?** If wrong keys were cached, an attacker could fill Redis
 with garbage, and a key created a moment after someone tried it would stay "invalid" for a
@@ -108,7 +108,7 @@ Order of a request: request id (middleware) -> authenticate (cache, else databas
    `_TOKEN_BUCKET`. A lint false positive; renamed rather than silenced.
 4. **A known gap we chose to accept:** a request that read the old key row just before a revoke
    commits can re-insert the cache entry after the revoke deletes it. It then lives at most 60
-   seconds. Closing it needs a version counter in the cache; written up in ADR 006.
+   seconds. Closing it needs a version counter in the cache; written up in ADR 007.
 
 ## 6. Check it yourself
 
@@ -143,7 +143,7 @@ Try it by hand with the Compose stack: create a merchant with
 1. **How do you rate limit across several API servers, exactly?** One shared Redis bucket per key,
    updated by a Lua script so read-modify-write is atomic, using Redis's clock.
 2. **What happens to your API when Redis dies?** The limiter fails open and lookups fall back to
-   PostgreSQL; payments keep working, unthrottled, and it is logged. Chosen deliberately (ADR 006).
+   PostgreSQL; payments keep working, unthrottled, and it is logged. Chosen deliberately (ADR 007).
 3. **A merchant's key leaks. How fast can you stop it?** Revoke deletes the cached entry after
    committing the revoke, so the next request is rejected. Worst case when Redis is unreachable:
    the 60-second TTL.
