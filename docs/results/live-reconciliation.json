@@ -1,0 +1,25 @@
+{
+  "script": "load/live.py",
+  "date_utc": "2026-12-25T11:25:23+00:00",
+  "commit": "8b2399d05dd638f4b95ecfccab4dd9092695c971",
+  "uncommitted_changes": true,
+  "machine": {
+    "where": "EC2 c7i-flex.large, RDS db.t4g.micro"
+  },
+  "reconciler": {
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T11:25:20.584444+00:00",
+      "finished_at": "2026-12-25T11:25:20.786789+00:00",
+      "payments_checked": 2457,
+      "ledger_transactions_checked": 2457,
+      "settlement_checked": true,
+      "settlement_rows": 2457,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  }
+}

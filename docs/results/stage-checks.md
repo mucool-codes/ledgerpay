@@ -59,8 +59,8 @@ load runs are on demand and weekly.
 
 | Check | Status | Proof |
 | --- | --- | --- |
-| `terraform apply` from empty builds a working environment; `make destroy` removes it | **Not proven yet** | Waits for the first deploy, which needs Mukul's approval |
-| A merge to main deploys automatically and the smoke test passes on the live URL | **Not proven yet** | Same. CI starts the production configuration on every pull request (`prod-stack`), which is not the same thing |
+| `terraform apply` from empty builds a working environment; `make destroy` removes it | Proven | 44 resources created in 8 minutes 21 seconds and all destroyed in 1 minute 59 seconds on 2026-12-25, with no errors ([journal 05f](../learn/journal/05-cloud-live-run.md)) |
+| A merge to main deploys automatically and the smoke test passes on the live URL | Proven | [The deploy of `8b2399d`](https://github.com/mucool-codes/ledgerpay/actions/runs/51775723308), started by the merge of PR 23 |
 | Pull requests cannot merge with failing checks | Proven | GitHub refuses a merge to `main` until all eight checks pass, for administrators too (branch protection, checked with `gh api repos/mucool-codes/ledgerpay/branches/main`) |
 
 ## Goals
@@ -69,4 +69,4 @@ load runs are on demand and weekly.
 | --- | --- | --- |
 | Zero duplicate charges under 10,000 concurrent retried requests | Proven, after a fix | [`retry-storm.json`](retry-storm.json). The first run, [`retry-storm-before.json`](retry-storm-before.json), failed and led to ADR 015 |
 | Weekly load test posts its numbers | Built; first scheduled run is still to come | `.github/workflows/load-test.yml`, Mondays 03:30 UTC. The same jobs passed on the pull request that added them |
-| p50/p95/p99 at a stated rate on AWS | **Not measured yet** | `load/live.py` is ready for the deploy window |
+| p50/p95/p99 at a stated rate on AWS | Measured at 5, 10 and 20 payments/s | [`live-load.json`](live-load.json) |

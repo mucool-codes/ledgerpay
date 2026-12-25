@@ -1,0 +1,92 @@
+{
+  "script": "load/run.py rates (load/payments.js)",
+  "date_utc": "2026-12-25T11:18:32+00:00",
+  "commit": "8b2399d05dd638f4b95ecfccab4dd9092695c971",
+  "uncommitted_changes": true,
+  "machine": {
+    "where": "EC2 c7i-flex.large with RDS db.t4g.micro in ap-south-1; k6 on a laptop, so times include the network"
+  },
+  "settings": {
+    "target": "p99 under 250 ms for create and for capture, errors under 0.1%, no dropped iterations",
+    "one_payment_is": "one create request, then one capture request",
+    "api_keys": 2,
+    "warmup_seconds": 10,
+    "k6": "grafana/k6:2.4.0"
+  },
+  "note": "",
+  "rates": [
+    {
+      "payments_per_second_asked": 5,
+      "requests_per_second_asked": 10,
+      "seconds": 60,
+      "requests_sent": 602,
+      "create": {
+        "requests": 301,
+        "p50_ms": 60.0,
+        "p95_ms": 69.0,
+        "p99_ms": 128.6,
+        "max_ms": 159.1
+      },
+      "capture": {
+        "requests": 301,
+        "p50_ms": 65.0,
+        "p95_ms": 79.9,
+        "p99_ms": 173.4,
+        "max_ms": 303.1
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "held": true
+    },
+    {
+      "payments_per_second_asked": 10,
+      "requests_per_second_asked": 20,
+      "seconds": 60,
+      "requests_sent": 1202,
+      "create": {
+        "requests": 601,
+        "p50_ms": 59.0,
+        "p95_ms": 85.6,
+        "p99_ms": 246.9,
+        "max_ms": 525.5
+      },
+      "capture": {
+        "requests": 601,
+        "p50_ms": 65.1,
+        "p95_ms": 89.2,
+        "p99_ms": 150.5,
+        "max_ms": 531.6
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "held": true
+    },
+    {
+      "payments_per_second_asked": 20,
+      "requests_per_second_asked": 40,
+      "seconds": 60,
+      "requests_sent": 2402,
+      "create": {
+        "requests": 1201,
+        "p50_ms": 60.5,
+        "p95_ms": 111.2,
+        "p99_ms": 169.3,
+        "max_ms": 272.9
+      },
+      "capture": {
+        "requests": 1201,
+        "p50_ms": 67.2,
+        "p95_ms": 110.6,
+        "p99_ms": 174.7,
+        "max_ms": 347.5
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "held": true
+    }
+  ],
+  "highest_rate_held_payments_per_second": 20
+}

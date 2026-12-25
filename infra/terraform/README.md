@@ -3,7 +3,8 @@
 Creates (see [ADR 002](../../docs/adr/002-single-ec2-host-and-managed-postgres.md)): a VPC with public and
 private subnets, one EC2 host for the services plus Kafka and Redis containers, RDS PostgreSQL in
 private subnets, an ECR repository, SSM Parameter Store secrets, a CloudWatch log group, a deploy
-bucket, a GitHub OIDC role, and an AWS Budgets alarm. Nothing here has been applied yet.
+bucket, a GitHub OIDC role, and an AWS Budgets alarm. It was applied once, on 2026-12-25, measured and
+destroyed ([journal 05f](../../docs/learn/journal/05-cloud-live-run.md)).
 
 ## What Mukul does (about 20 minutes, once)
 

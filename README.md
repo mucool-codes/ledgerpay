@@ -38,8 +38,24 @@ helped nobody was removed from every request, and the API can now run as several
 helps as much again, but that is a trade, so it has its own row. How it was found, including
 two wrong guesses, is in [journal 09](docs/learn/journal/09-load-and-chaos-tests.md).
 
-**Not measured yet:** the AWS environment is written and checked, but not deployed. Which checks of
-the build spec are proven, and by what, is listed in
+### On AWS
+
+Deployed once, on 2026-12-25, [by a merge to `main`](https://github.com/mucool-codes/ledgerpay/actions/runs/51775723308), measured, then deleted. One
+c7i-flex.large server and one db.t4g.micro database in Mumbai; the load came from a laptop, so the times include
+the internet. Each rate ran once, for 60 seconds.
+
+| Payments/s | Create p50 / p95 / p99 in ms | Capture p50 / p95 / p99 in ms | Errors |
+| --- | --- | --- | --- |
+| 5 | 60 / 69 / 129 | 65 / 80 / 173 | 0.00% |
+| 10 | 59 / 86 / 247 | 65 / 89 / 151 | 0.00% |
+| 20 | 61 / 111 / 169 | 67 / 111 / 175 | 0.00% |
+
+All three met the target, 10 payments/s only narrowly. 20 was the highest rate tried, not the limit: the server's
+processor peaked at 45% and the database's at 18%. The ledger check found **0 mismatches in 2,457 payments**.
+Files: [`live-load.json`](docs/results/live-load.json), [`live-cpu.json`](docs/results/live-cpu.json),
+[`live-reconciliation.json`](docs/results/live-reconciliation.json).
+
+Which checks of the build spec are proven, and by what, is listed in
 [`stage-checks.md`](docs/results/stage-checks.md).
 
 ## How it works

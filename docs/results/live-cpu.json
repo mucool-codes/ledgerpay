@@ -1,0 +1,92 @@
+{
+  "script": "load/live.py",
+  "date_utc": "2026-12-25T11:25:12+00:00",
+  "commit": "8b2399d05dd638f4b95ecfccab4dd9092695c971",
+  "uncommitted_changes": true,
+  "machine": {
+    "where": "EC2 c7i-flex.large, RDS db.t4g.micro"
+  },
+  "note": "CPUUtilization in percent, from CloudWatch, during live-load",
+  "server": [
+    {
+      "Timestamp": "2026-12-25T16:43:00+05:30",
+      "Average": 8.85534868196596,
+      "Maximum": 15.711475628459027,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:48:00+05:30",
+      "Average": 23.51745345303104,
+      "Maximum": 45.4,
+      "Unit": "Percent"
+    }
+  ],
+  "database": [
+    {
+      "Timestamp": "2026-12-25T16:43:00+05:30",
+      "Average": 4.716666666666667,
+      "Maximum": 4.716666666666667,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:44:00+05:30",
+      "Average": 4.675462970666046,
+      "Maximum": 4.675462970666046,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:45:00+05:30",
+      "Average": 5.655655655655656,
+      "Maximum": 5.655655655655656,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:46:00+05:30",
+      "Average": 5.237302248126561,
+      "Maximum": 5.237302248126561,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:47:00+05:30",
+      "Average": 4.599846671777608,
+      "Maximum": 4.599846671777608,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:48:00+05:30",
+      "Average": 4.857529170213831,
+      "Maximum": 4.857529170213831,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:49:00+05:30",
+      "Average": 7.114091726020102,
+      "Maximum": 7.114091726020102,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:50:00+05:30",
+      "Average": 11.93410839801459,
+      "Maximum": 11.93410839801459,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:51:00+05:30",
+      "Average": 14.70097728561422,
+      "Maximum": 14.70097728561422,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:52:00+05:30",
+      "Average": 18.436602790946115,
+      "Maximum": 18.436602790946115,
+      "Unit": "Percent"
+    },
+    {
+      "Timestamp": "2026-12-25T16:53:00+05:30",
+      "Average": 4.864703045220949,
+      "Maximum": 4.864703045220949,
+      "Unit": "Percent"
+    }
+  ]
+}
