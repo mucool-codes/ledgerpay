@@ -80,6 +80,9 @@ limiter off for a nicer number.
   large difference: 122 ms at 30/s, and even 40/s met the target. Alone, with one process, it had not moved
   the limit. Production uses that setting, because every trace is a log line that costs money. It is listed
   apart because it is a trade: fewer traces to look at when something goes wrong.
+- **I ran the best result again**, because 40/s was close to the limit. It held a second time (141 ms, then
+  97 ms). 50/s missed the target with 276 ms. The difference between two equal runs shows how much
+  these numbers move, so read them as "about 40".
 - **I spoiled my own benchmark twice.** I ran linters and type checks on the same machine during an early
   "before" run, and again during the first run with two processes. Both were measured again with
   nothing else running. Lesson: a benchmark needs a quiet machine, and you are part of the noise.
@@ -91,6 +94,11 @@ limiter off for a nicer number.
   [09b](09-idempotency-under-overload.md).
 - **The first run on GitHub failed** because the script used Compose before the `.env` file existed. On my
   machine the file was always there. The script now makes it first.
+
+- **An idle system was not idle.** In early trials the local setup used most of a core with no traffic, a
+  third of it for Kafka's health check, which starts a Java process each time. The cloud thread made
+  those checks slower in production. With that setting the idle system uses 0.15 of a core
+  ([`idle-production.json`](../../results/idle-production.json)).
 
 ## 6. Check it yourself
 

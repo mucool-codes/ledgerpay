@@ -9,6 +9,7 @@ typed by hand, except the `note` that says what a run was for.
 | `load-after-waste.json` | same | Less work per request, still one API process |
 | `load-after-workers.json` | same | The final code with two API processes |
 | `load-after-sampling.json` | same | The same, recording 1% of traces, as production does |
+| `load-after-sampling-repeat.json` | same | 40 payments/s again, to be sure, and 50, which missed the target |
 | `retry-storm-before.json` | `load/run.py storm` | 10,000 clients at once. **Failed**: 1,078 payments for 1,000 keys |
 | `retry-storm-lock-fix-only.json` | same | Correct after the first half of the fix, but slow |
 | `retry-storm.json` | same | Correct and faster, after the whole fix |

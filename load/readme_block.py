@@ -54,15 +54,17 @@ def _headline() -> list[str]:
         f"{b['settings']['payments']:,} were asked for; "
         f"{b['duplicate_charges']} charged twice | {_file('retry-storm-before')} |"
     )
-    fixed = _doc("load-after-workers")
-    held = fixed["highest_rate_held_payments_per_second"]
-    best = _rate(fixed, held)
+    every_trace = _doc("load-after-workers")["highest_rate_held_payments_per_second"]
+    final = _doc("load-after-sampling")
+    held = final["highest_rate_held_payments_per_second"]
+    best = _rate(final, held)
     if best is not None:
         rows.append(
             f"| Highest rate held with p99 under 250 ms | **{held} payments/s** ({held * 2} "
-            f"requests/s) for {best['seconds']} s. p50 / p95 / p99 in ms: create "
-            f"{_p(best['create'])}, capture {_p(best['capture'])}. "
-            f"{best['error_rate']:.2%} errors | {_file('load-after-workers')} |"
+            f"requests/s) for {best['seconds']} s, recording 1% of traces as production does. "
+            f"p50 / p95 / p99 in ms: create {_p(best['create'])}, capture {_p(best['capture'])}. "
+            f"{best['error_rate']:.2%} errors. Recording every trace: {every_trace} payments/s "
+            f"| {_file('load-after-sampling')}, {_file('load-after-workers')} |"
         )
     for service, label in KILLED.items():
         c = _doc(f"chaos-kill-{service}")
@@ -81,7 +83,12 @@ def _headline() -> list[str]:
         f"{r['minutes_until_the_last_event_arrived_after_recovery']:g} minutes after it came back "
         f"| {_file('merchant-outage')} |"
     )
-    checked = [*(n for n, _ in STEPS), "retry-storm", "merchant-outage"]
+    checked = [
+        *(n for n, _ in STEPS),
+        "load-after-sampling-repeat",
+        "retry-storm",
+        "merchant-outage",
+    ]
     checked += [f"chaos-kill-{s}" for s in KILLED]
     reports = [_doc(n)["reconciler"]["report"] for n in checked]
     rows.append(

@@ -13,6 +13,7 @@ do not claim it until the first deploy has been recorded in [`docs/results/`](..
 | Found and fixed a race that let one idempotency key create two payments under overload, using a fencing token | [`retry-storm-before.json`](../results/retry-storm-before.json), [ADR 015](../adr/015-idempotency-lock-as-a-fencing-token.md), `test_lost_lock.py` |
 | Delivered signed webhooks through a transactional outbox and Kafka, with **no lost event** after killing each service 3 times and after a 10-minute merchant outage | `chaos-kill-*.json` and [`merchant-outage.json`](../results/merchant-outage.json) |
 | Found the bottleneck with k6 and cut capture p99 at 20 payments/s **from 413 to 116 ms** on the same 4-vCPU machine | [`load-before.json`](../results/load-before.json), [`load-after-workers.json`](../results/load-after-workers.json) |
+| Same machine: from 10 to **40 payments/s held with p99 under 250 ms** (two processes, less waste, 1% of traces recorded) | `load-before.json`, [`load-after-sampling.json`](../results/load-after-sampling.json), repeated in `load-after-sampling-repeat.json` |
 | Wrote a reconciler that compares the ledger with the bank's settlement file and names each mismatched payment | `tests/integration/reconciler/test_reconciler.py` |
 | Traced one payment from API to webhook with OpenTelemetry, with Prometheus metrics and a Grafana dashboard | [`trace-one-payment.txt`](../results/trace-one-payment.txt), `infra/grafana/` |
 | *Only after the first deploy:* deployed to AWS with Terraform and GitHub Actions, without stored keys (OIDC) | waiting for `live-load.json` |
@@ -160,9 +161,11 @@ Say "simulated bank" and "test machine" without being asked. It is more convinci
 20. **What was the bottleneck, and how did you find it?**
     The API process. It used one full processor core while the database was mostly idle, and one Python
     process cannot use more than one core. I found it by measuring processor time for each container.
-    Before that I had two theories, tested each alone, and both were wrong. I removed wasted work from each
+    Before that I had two theories, tested each alone, and neither explained it. I removed wasted work from each
     request and let the API run as two processes. Capture p99 at 30 payments per second went from
-    14.9 s to 270 ms. That still missed my 250 ms target, and I say so. (journal 09)
+    14.9 s to 270 ms. With the
+    production setting of recording 1% of traces, the system holds 40 per second at 141 ms, about four
+    times what it held before. Part of that is a trade, not a fix, and I say so. (journal 09)
 
 21. **Why report p99 and not the average?**
     The average hides the slow requests. p99 means 1 in 100 is slower than this. Under load the

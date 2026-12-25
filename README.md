@@ -13,7 +13,8 @@ Every number below comes from a script in this repository and a result file you 
 processor core, and it was full while PostgreSQL waited for it. Two things were changed: work that
 helped nobody was removed from every request, and the API can now run as several processes
 ([journal 09a](docs/learn/journal/09-api-worker-and-pool-fixes.md),
-[ADR 014](docs/adr/014-worker-processes-and-idle-connection-checks.md)). How it was found, including
+[ADR 014](docs/adr/014-worker-processes-and-idle-connection-checks.md)). Recording only 1% of traces
+helps as much again, but that is a trade, so it has its own row. How it was found, including
 two wrong guesses, is in [journal 09](docs/learn/journal/09-load-and-chaos-tests.md).
 
 **Not measured yet:** the AWS environment is written and checked, but not deployed. Which checks of
