@@ -4,13 +4,17 @@ services:
   payments-api:
     build:
       context: ../..
-    command: ["uvicorn", "services.payments_api.main:create_default_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "services.payments_api.main:create_default_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "25"]
+    stop_grace_period: 30s   # uvicorn gets 25 s to finish in-flight requests after SIGTERM
     environment:
       LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
       LEDGERPAY_REDIS_URL: redis://redis:6379/0
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
       LEDGERPAY_ACQUIRER_URL: http://mock-acquirer:8090
       LEDGERPAY_ADMIN_API_KEY: dev-admin-key-change-me
+      # Local Compose only: the test merchant sits on a private address, which the SSRF guard
+      # rejects by default. The deployed environment must leave this unset (false).
+      LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS: "true"
       LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?run make up, which creates .env}
     depends_on:
       seed: {condition: service_completed_successfully}

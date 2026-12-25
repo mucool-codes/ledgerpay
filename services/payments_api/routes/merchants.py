@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
@@ -25,3 +27,8 @@ async def create_api_key(
 ) -> JSONResponse:
     h = request_hash("POST", f"/v1/merchants/{merchant_id}/api_keys", body.model_dump())
     return respond(await c.merchants.create_api_key(key, h, merchant_id, body.mode))
+
+
+@router.post("/merchants/{merchant_id}/api_keys/{key_id}/revoke")
+async def revoke_api_key(merchant_id: str, key_id: str, c: Cont, _: Admin) -> dict[str, Any]:
+    return await c.merchants.revoke_api_key(merchant_id, key_id)
