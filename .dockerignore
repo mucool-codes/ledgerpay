@@ -1,5 +1,8 @@
 .git
 .venv
 __pycache__
-tests
+tests/*
+!tests/__init__.py
+!tests/merchant_server
+**/__pycache__
 docs

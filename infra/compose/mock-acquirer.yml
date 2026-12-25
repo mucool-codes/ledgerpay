@@ -1,3 +1,15 @@
-# mock-acquirer service block. Owned by the thread that builds this service; the shared
-# anchors (x-app) live in infra/docker-compose.yml. Empty until then.
-services: {}
+# mock-acquirer service block. Shared anchors (x-app) live in infra/docker-compose.yml.
+services:
+  mock-acquirer:
+    build:
+      context: ../..
+    command: ["python", "-m", "services.mock_acquirer"]
+    ports: ["8090:8090"]
+    environment:
+      # Failure rates default to 0 (always approve); tests change them through /admin/config.
+      MOCK_ACQUIRER_TIMEOUT_DELAY_S: "10"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8090/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
