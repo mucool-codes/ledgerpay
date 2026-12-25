@@ -7,6 +7,27 @@ Every number below comes from a script in this repository and a result file you 
 ## Measured results
 
 <!-- results:begin (make results) -->
+| What was tested | Result | File |
+| --- | --- | --- |
+| 10,000 clients at once, sending 1,000 payments 10 times each and retrying (182,969 requests) | **0 duplicate charges**; 1,000 payments captured once each | [`retry-storm.json`](docs/results/retry-storm.json) |
+| The same test before a bug it found was fixed ([journal 09b](docs/learn/journal/09-idempotency-under-overload.md)) | 1,078 payments, though only 1,000 were asked for; the extra ones were authorized, not charged: 0 charged twice | [`retry-storm-before.json`](docs/results/retry-storm-before.json) |
+| Highest rate held with p99 under 250 ms | **40 payments/s** (80 requests/s) for 60 s, recording 1% of traces as production does. p50 / p95 / p99 in ms: create 24 / 81 / 143, capture 27 / 92 / 141. 0.00% errors. Recording every trace: 20 payments/s | [`load-after-sampling.json`](docs/results/load-after-sampling.json), [`load-after-workers.json`](docs/results/load-after-workers.json) |
+| Outbox relay killed 3 times (`SIGKILL`) during 300 payments | **0 of 1100 events lost, 0 payments charged twice** | [`chaos-kill-outbox-relay.json`](docs/results/chaos-kill-outbox-relay.json) |
+| Webhook dispatcher killed 3 times (`SIGKILL`) during 301 payments | **0 of 1105 events lost, 0 payments charged twice** | [`chaos-kill-webhook-dispatcher.json`](docs/results/chaos-kill-webhook-dispatcher.json) |
+| Payments API killed 3 times (`SIGKILL`) during 247 payments | **0 of 907 events lost, 0 payments charged twice** | [`chaos-kill-payments-api.json`](docs/results/chaos-kill-payments-api.json) |
+| Merchant's server down for 10 minutes, real retry waits | **0 of 1105 events lost**; the last one arrived 35.6 minutes after it came back | [`merchant-outage.json`](docs/results/merchant-outage.json) |
+| Ledger against payments and the bank's file, after each of these 10 runs | **0 mismatches** | the `reconciler` part of each file |
+
+Measured on 2026-12-25 on a cloud development container (virtual machine) with 4 vCPUs (Intel(R) Xeon(R) Processor @ 2.30GHz) and 15.7 GiB of memory. Every service, the databases and the load generator shared that one machine. The merchant outage ran on a GitHub Actions runner.
+
+| Capture p99 in ms, at | 10 payments/s | 20 payments/s | 30 payments/s | 40 payments/s | Highest held | File |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 84 | 413 (missed) | 14,929 (missed) | 30,001 (missed) | 10 | [`load-before.json`](docs/results/load-before.json) |
+| Less work per request, 1 process | 57 | 158 | 2,494 (missed) | 21,464 (missed) | 20 | [`load-after-waste.json`](docs/results/load-after-waste.json) |
+| The same, with 2 processes | 78 | 116 | 270 (missed) | 2,055 (missed) | 20 | [`load-after-workers.json`](docs/results/load-after-workers.json) |
+| The same, recording 1% of traces (a trade, not a fix) | 49 | 82 | 122 | 141 | 40 | [`load-after-sampling.json`](docs/results/load-after-sampling.json) |
+
+Target, chosen before measuring: p99 under 250 ms for create and for capture, errors under 0.1%, no dropped iterations.
 <!-- results:end -->
 
 **The bottleneck was the payments API, not the database.** One Python process can use only one
