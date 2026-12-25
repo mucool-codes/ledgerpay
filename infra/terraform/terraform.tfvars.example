@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (git-ignored). Mukul chooses both values.
+budget_limit_usd = 25
+budget_email     = "you@example.com"

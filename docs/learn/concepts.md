@@ -85,3 +85,66 @@ A 26-character ID made of a millisecond timestamp plus randomness, so IDs sort b
 time. Ledgerpay prefixes it with the kind: `pay_`, `mer_`, `ref_`.
 *Here:* `libs/common/ids.py`; the database checks the prefix with `CHECK (id LIKE 'pay\_%')`.
 *Interview:* "UUID vs auto-increment vs ULID?"
+
+## Cloud (stage 7)
+
+### Budget alarm (AWS Budgets)
+A rule that emails you when the month's AWS bill, or its forecast, passes a limit you chose.
+It warns; it does **not** stop spending. Only destroying resources stops the bill.
+*Here:* `infra/terraform/budget.tf`, alerts at 50% and 80% actual and 100% forecast.
+*Interview:* "How do you stop a cloud bill running away?" Budgets and alarms, small instance
+sizes, destroy what is idle, tagging, and no always-on managed services you do not need.
+
+### Elastic IP
+A fixed public address you rent from AWS. A normal public IP changes whenever the instance
+restarts; an Elastic IP keeps the smoke-test URL stable. AWS charges per hour for any public
+IPv4 address.
+*Here:* `aws_eip.app` in `infra/terraform/ec2.tf`.
+
+### GitHub OIDC (keyless login to AWS)
+Instead of storing an AWS access key in GitHub (which can leak and never expires), the workflow
+asks GitHub for a short-lived signed token that says "I am repo X, branch Y". AWS is set up to
+trust GitHub's signature and hands back temporary credentials, only if the claims match a rule.
+*Here:* `infra/terraform/github_oidc.tf` (the rule allows only `main` of this repo) and the
+`id-token: write` permission in `.github/workflows/deploy.yml`.
+*Interview:* "How does your pipeline authenticate to AWS?" OIDC federation, so there is no
+long-lived secret to rotate or leak; the role is limited to one repo and branch.
+
+### Immutable image tag
+An image tag that can never be re-pointed. We tag images with the commit SHA and ECR refuses to
+overwrite a tag, so "what is running" always maps to exactly one commit.
+*Here:* `image_tag_mutability = "IMMUTABLE"` in `ecr.tf`.
+
+### Infrastructure as code and Terraform state
+You describe the servers and networks in files; Terraform compares them with what exists and
+makes the difference. Its **state file** is its memory of what it created, so it must be shared,
+locked and kept private (it can contain secrets).
+*Here:* `infra/terraform/`; state in S3 with a DynamoDB lock (`bootstrap/`) so two runs cannot
+write at once.
+*Interview:* "What is Terraform state and why a remote backend with locking?"
+
+### Private subnet and security group
+A subnet with no route to the internet cannot be reached from outside and cannot call out. A
+security group is a firewall attached to a resource. The database sits in private subnets and
+accepts port 5432 only from the app host's security group.
+*Here:* `network.tf`, `rds.tf`.
+*Interview:* "How do you keep the database off the internet?"
+
+### SSM Run Command and Parameter Store
+Systems Manager lets you run a command on an instance through AWS's API, with no SSH port open
+and every run logged. Parameter Store keeps secrets encrypted and hands them out by IAM
+permission.
+*Here:* the host's role in `ec2.tf`; `infra/scripts/deploy.sh` reads `/ledgerpay/*` at deploy
+time; the workflow starts it with `aws ssm send-command`.
+*Interview:* "How do you deploy without SSH?" and "Where do secrets live?"
+
+### Smoke test
+A tiny check, right after a deploy, that the live system answers at all: `/healthz` (process is
+up) and `/readyz` (it can reach database, Redis and Kafka). It is not a full test suite.
+*Here:* `infra/scripts/smoke.sh`, the last step of `deploy.yml`.
+
+### Compose override file
+A second compose file layered over the first. The base file describes local development; the
+prod file swaps built images for ECR images, points at RDS, and sends logs to CloudWatch,
+without copying the whole definition.
+*Here:* `infra/docker-compose.prod.yml` (`!reset` and `!override` remove or replace base values).

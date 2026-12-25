@@ -1,0 +1,27 @@
+name: Terraform check
+
+# Cheap, offline checks of the infrastructure code on every PR that touches it. It never talks
+# to AWS and needs no credentials.
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/deploy*"]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "1.9.8"}
+      - run: terraform fmt -check -recursive infra/terraform
+      - name: Validate main configuration
+        working-directory: infra/terraform
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Validate bootstrap configuration
+        working-directory: infra/terraform/bootstrap
+        run: terraform init -backend=false -input=false && terraform validate
+      - name: Shell scripts parse
+        run: bash -n infra/scripts/deploy.sh && bash -n infra/scripts/smoke.sh

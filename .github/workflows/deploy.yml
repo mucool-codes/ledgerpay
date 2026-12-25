@@ -1,0 +1,76 @@
+name: Deploy
+
+# On every merge to main: build the image, push it to ECR tagged with the commit SHA, run the
+# migrations and start the new containers on the EC2 host over SSM, then smoke-test the live URL.
+#
+# Until AWS exists this workflow does nothing and succeeds: the `deploy` job only runs once the
+# repository variable AWS_DEPLOY_ROLE_ARN is set (see infra/terraform/README.md). So merges to
+# main never fail just because the cloud is not set up or has been destroyed.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for an OIDC token to exchange for AWS credentials
+
+concurrency:
+  group: deploy # one deploy at a time; a newer merge waits for the running one
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image (tag = commit SHA)
+        run: |
+          REPO="${{ steps.ecr.outputs.registry }}/ledgerpay"
+          echo "REPO=$REPO" >> "$GITHUB_ENV"
+          # Tags are immutable, so a re-run of the same commit reuses the image.
+          if aws ecr describe-images --repository-name ledgerpay --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "image $GITHUB_SHA already in ECR"
+          else
+            docker build -t "$REPO:$GITHUB_SHA" .
+            docker push "$REPO:$GITHUB_SHA"
+          fi
+
+      - name: Upload deploy bundle
+        run: |
+          # The host runs the deploy script that is inside the bundle, so it ships too.
+          tar czf bundle.tgz infra/docker-compose.yml infra/docker-compose.prod.yml infra/compose infra/prometheus infra/grafana infra/scripts
+          aws s3 cp bundle.tgz "s3://${{ vars.AWS_DEPLOY_BUCKET }}/bundles/$GITHUB_SHA.tgz"
+
+      - name: Deploy on the host over SSM (migrations, then containers)
+        run: |
+          B="s3://${{ vars.AWS_DEPLOY_BUCKET }}/bundles/$GITHUB_SHA.tgz"
+          CMD_ID=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --instance-ids "${{ vars.AWS_INSTANCE_ID }}" \
+            --timeout-seconds 900 \
+            --parameters "commands=[\"set -e\",\"mkdir -p /opt/ledgerpay\",\"cd /opt/ledgerpay\",\"aws s3 cp --region $AWS_REGION $B b.tgz\",\"tar xzf b.tgz infra/scripts\",\"bash infra/scripts/deploy.sh $GITHUB_SHA $B $REPO $AWS_REGION\"]" \
+            --query Command.CommandId --output text)
+          echo "SSM command $CMD_ID"
+          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "${{ vars.AWS_INSTANCE_ID }}" || true
+          STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.AWS_INSTANCE_ID }}" --query Status --output text)
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.AWS_INSTANCE_ID }}" --query StandardOutputContent --output text | tail -40
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.AWS_INSTANCE_ID }}" --query StandardErrorContent --output text | tail -40
+          [ "$STATUS" = "Success" ] || { echo "::error::deploy finished with status $STATUS"; exit 1; }
+
+      - name: Smoke test the live URL
+        run: bash infra/scripts/smoke.sh "${{ vars.AWS_API_URL }}"
