@@ -16,6 +16,8 @@ dependencies = [
   "httpx>=0.27",
   "structlog>=24.1",
   "cryptography>=43",
+  "prometheus-client>=0.21",
+  "opentelemetry-sdk>=1.27",
 ]
 
 [project.optional-dependencies]

@@ -8,6 +8,7 @@ services:
     environment:
       LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
+      LEDGERPAY_TRACE_EXPORT: log   # one JSON line per span; read them with scripts/show_trace.py
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}

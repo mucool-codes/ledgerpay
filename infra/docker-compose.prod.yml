@@ -14,6 +14,8 @@ x-prod: &prod
     LEDGERPAY_DATABASE_URL: ${LEDGERPAY_DATABASE_URL:?from SSM}
     LEDGERPAY_ADMIN_API_KEY: ${LEDGERPAY_ADMIN_API_KEY:?from SSM}
     LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?from SSM}
+    # Spans are log lines and CloudWatch bills by the gigabyte: keep 1 trace in 100 (ADR 010).
+    LEDGERPAY_TRACE_SAMPLE_RATIO: "0.01"
   logging:
     driver: awslogs
     options:

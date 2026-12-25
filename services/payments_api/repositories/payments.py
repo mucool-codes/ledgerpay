@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.common.ids import new_id
+from libs.common.telemetry.tracing import current_traceparent
 from services.payments_api.models import OutboxRow, Payment, PaymentEvent, Refund
 
 
@@ -50,7 +51,6 @@ def add_outbox(
     aggregate_id: str,
     event_type: str,
     payload: dict[str, Any],
-    traceparent: str | None = None,
 ) -> str:
     event_id = new_id("event")
     session.add(
@@ -59,7 +59,7 @@ def add_outbox(
             aggregate_id=aggregate_id,
             event_type=event_type,
             payload=payload,
-            traceparent=traceparent,
+            traceparent=current_traceparent(),
         )
     )
     return event_id

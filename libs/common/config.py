@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
     # SSRF guard exception: allow webhook URLs on private addresses. Local Compose only, because
     # the test merchant sits on a private address. Never true in the deployed environment.
     allow_private_webhook_urls: bool = False
+    # Traces: "log" writes one JSON line per finished span, "none" turns tracing off.
+    trace_export: Literal["none", "log"] = "none"
+    trace_sample_ratio: float = Field(default=1.0, ge=0, le=1)
+    # Port for /metrics in services that have no HTTP server of their own. 0 = off.
+    metrics_port: int = 9100
 
 
 @lru_cache

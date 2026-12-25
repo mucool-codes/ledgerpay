@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import signal
 
-import httpx
-
 from libs.common.db import make_engine, make_session_factory
 from libs.common.logging import configure_logging, get_logger
+from libs.common.telemetry.db import trace_engine
+from libs.common.telemetry.http import TracedClient
+from libs.common.telemetry.metrics import serve_metrics
+from libs.common.telemetry.tracing import configure_tracing, shutdown_tracing
 from services.webhook_dispatcher.config import get_dispatcher_settings
 from services.webhook_dispatcher.deliver import Deliverer
 from services.webhook_dispatcher.runner import KafkaProducer, run_main_consumer, run_retry_consumer
@@ -17,12 +19,15 @@ from services.webhook_dispatcher.runner import KafkaProducer, run_main_consumer,
 async def main() -> None:
     cfg = get_dispatcher_settings()
     configure_logging("webhook-dispatcher", cfg.log_level)
+    configure_tracing("webhook-dispatcher", cfg.trace_export, cfg.trace_sample_ratio)
+    serve_metrics(cfg.metrics_port)
     log = get_logger("webhook_dispatcher")
     engine = make_engine()
+    trace_engine(engine)
     producer = KafkaProducer(cfg.kafka_bootstrap)
     await producer.start()
     # follow_redirects stays off: a merchant URL must not bounce us to another host.
-    async with httpx.AsyncClient(follow_redirects=False) as http:
+    async with TracedClient(peer="merchant", follow_redirects=False) as http:
         deliverer = Deliverer(
             make_session_factory(engine),
             http,
@@ -52,6 +57,7 @@ async def main() -> None:
             t.cancel()
     await producer.stop()
     await engine.dispose()
+    shutdown_tracing()
 
 
 if __name__ == "__main__":

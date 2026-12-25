@@ -373,3 +373,36 @@ The receiver builds a child span from it, so both sides appear in one trace.
 and never sent to merchants. ADR 009.
 *Interview:* "How do you trace through a message queue?"
 
+### Counter, gauge and histogram
+Three kinds of metric. A *counter* only goes up (requests served); you graph its rate. A *gauge*
+goes up and down (payments waiting now). A *histogram* counts values into buckets ("under 50 ms",
+"under 100 ms"), from which percentiles are estimated.
+*Here:* all defined in `libs/common/telemetry/metrics.py`.
+*Interview:* "Which metric type would you use for queue length? For errors?"
+
+### Label cardinality
+Labels split a metric (`route`, `status`). Each distinct combination is a separate time series in
+Prometheus's memory, so a label with unlimited values, such as a user id, can bring it down.
+*Here:* routes are templates (`/v1/payments/{payment_id}`), unknown URLs share the label
+`unmatched`, and attempts above 7 share `8+`.
+*Interview:* "Why not add user_id as a label?"
+
+### Percentiles (p50, p95, p99)
+p99 = 200 ms means 99 of 100 requests were faster than 200 ms. Averages hide slow requests;
+percentiles show them. Percentiles from two servers cannot be averaged, but histogram buckets can
+be added and the percentile taken from the sum.
+*Here:* the latency panels in the Grafana dashboard use `histogram_quantile`.
+*Interview:* "Your average latency is fine but users complain. What do you look at?"
+
+### Span, trace and sampling
+A *span* is one timed step with a name and a parent. A *trace* is all spans of one request, drawn
+as a tree. *Sampling* keeps only a share of traces to save cost. The first service should decide
+and the rest follow, or traces end up with holes.
+*Here:* `libs/common/telemetry/tracing.py`; print one with `scripts/show_trace.py`. ADR 010.
+*Interview:* "When would you use a trace instead of a metric or a log?"
+
+### Consumer lag
+How many messages are in a Kafka topic that a consumer group has not finished: newest offset minus
+committed offset. Steady is fine; growing means consumers cannot keep up or have stopped.
+*Here:* `ConsumerLagSampler` in `samplers.py`, run by the relay, about the dispatcher.
+*Interview:* "Consumer lag is growing. What do you check first?"

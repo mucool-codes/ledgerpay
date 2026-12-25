@@ -22,12 +22,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
+from opentelemetry.trace import SpanKind
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from libs.common.crypto import decrypt_secret
 from libs.common.ids import new_id
 from libs.common.logging import bind_context, get_logger
+from libs.common.telemetry.metrics import observe_webhook_attempt
+from libs.common.telemetry.tracing import resumed_span
 from libs.events import topics
 from libs.events.schemas import EventEnvelope, EventType
 from services.webhook_dispatcher.backoff import DEFAULT_DELAYS, MAX_ATTEMPTS, delay_after
@@ -83,6 +86,16 @@ class Deliverer:
     async def handle_payment_event(self, raw: bytes) -> None:
         """A message from payments.events.v1."""
         doc = json.loads(raw)
+        with resumed_span(
+            "webhook deliver",
+            doc.get("traceparent"),
+            SpanKind.CONSUMER,
+            event_id=str(doc.get("event_id")),
+            event_type=str(doc.get("event_type")),
+        ):
+            await self._handle_event(doc)
+
+    async def _handle_event(self, doc: dict[str, Any]) -> None:
         if doc.get("event_type") == RESEND_EVENT_TYPE:
             await self._handle_resend(doc)
             return
@@ -94,7 +107,18 @@ class Deliverer:
         await self._deliver(event, attempt=1, final_attempt=self.max_attempts)
 
     async def handle_retry(self, message: RetryMessage) -> None:
-        """A due message from webhooks.retry.v1."""
+        """A due message from webhooks.retry.v1. It joins the trace of the original event."""
+        with resumed_span(
+            "webhook retry",
+            message.event.traceparent,
+            SpanKind.CONSUMER,
+            event_id=message.event.event_id,
+            event_type=message.event.event_type.value,
+            attempt=message.attempt,
+        ):
+            await self._handle_retry(message)
+
+    async def _handle_retry(self, message: RetryMessage) -> None:
         bind_context(event_id=message.event.event_id)
         if await self._max_attempt(message.event.event_id) >= message.attempt:
             log.info("duplicate_retry_skipped", attempt=message.attempt)
@@ -109,6 +133,7 @@ class Deliverer:
     # ------------------------------------------------------------------ delivery
     async def _deliver(self, event: EventEnvelope, attempt: int, final_attempt: int) -> None:
         merchant_id = str(event.data["merchant_id"])
+        bind_context(merchant_id=merchant_id, payment_id=str(event.data["payment_id"]))
         target = await self._merchant_target(merchant_id)
         if target is None:
             log.info("merchant_has_no_webhook", merchant_id=merchant_id)
@@ -291,6 +316,7 @@ class Deliverer:
                     "nxt": next_attempt_at,
                 },
             )
+        observe_webhook_attempt(attempt, status, result.latency_ms)
         log.info(
             "webhook_attempt_recorded", attempt=attempt, status=status, code=result.response_code
         )

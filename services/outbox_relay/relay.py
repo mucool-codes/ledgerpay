@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from opentelemetry.trace import Span, SpanKind
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from libs.common.logging import get_logger
+from libs.common.telemetry.metrics import OUTBOX_PUBLISHED
+from libs.common.telemetry.tracing import fail, start_resumed, traceparent_of
 from libs.events import topics
 from libs.events.schemas import DATA_MODELS, EventEnvelope, EventType
 
@@ -119,19 +122,49 @@ async def relay_once(
             return 0
         sendable: list[OutboxRow] = []
         messages: list[tuple[bytes, bytes]] = []
+        spans: list[Span] = []  # one per row: every row in the batch belongs to its own trace
         for row in rows:
+            span = _publish_span(row)
             try:
-                messages.append(encode_event(row))
+                # The message names this span as its parent, so the dispatcher's work hangs
+                # below the relay's in the trace, not beside it.
+                messages.append(encode_event(replace(row, traceparent=traceparent_of(span))))
             except InvalidOutboxRow as exc:
+                fail(span, "invalid row")
+                span.end()
                 # Leave it unpublished (and visible) rather than silently dropping money events.
                 log.error("outbox_row_invalid", outbox_id=row.id, error=str(exc))
                 continue
             sendable.append(row)
+            spans.append(span)
         if not sendable:
             return 0
-        await publisher.publish_batch(topic, messages)
+        try:
+            await publisher.publish_batch(topic, messages)
+        except BaseException as exc:
+            for span in spans:
+                fail(span, type(exc).__name__)
+            raise
+        finally:
+            for span in spans:
+                span.end()
         await session.execute(MARK_PUBLISHED, {"ids": [r.id for r in sendable]})
-        return len(sendable)
+    for row in sendable:  # after the commit, so a rolled-back batch is not counted
+        OUTBOX_PUBLISHED.labels(row.event_type).inc()
+    return len(sendable)
+
+
+def _publish_span(row: OutboxRow) -> Span:
+    waited = datetime.now(UTC) - row.created_at
+    return start_resumed(
+        "outbox publish",
+        row.traceparent,
+        SpanKind.PRODUCER,
+        event_id=row.id,
+        event_type=row.event_type,
+        payment_id=row.aggregate_id,
+        outbox_wait_ms=round(waited.total_seconds() * 1000, 1),
+    )
 
 
 async def run_relay(

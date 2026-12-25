@@ -7,6 +7,7 @@ services:
     environment:
       LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
+      LEDGERPAY_TRACE_EXPORT: log   # one JSON line per span; read them with scripts/show_trace.py
       # Generated into .env by `make up`; never committed.
       LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?run make up, which creates .env}
     depends_on:
