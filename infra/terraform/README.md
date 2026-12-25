@@ -15,9 +15,10 @@ terminal, through the AWS CLI's login.
    user (or an IAM user) for daily use. Do not use root keys.
 2. **Install** the AWS CLI and Terraform (>= 1.6) on your computer, run `aws configure sso` (or
    `aws configure`) and check `aws sts get-caller-identity` works.
-3. **Choose the budget alarm amount** and copy the example variables:
-   `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars` and edit
-   `budget_limit_usd` and `budget_email`. The file is git-ignored.
+3. **Set the budget email**: `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars`
+   and edit `budget_email`. The file is git-ignored. The budget is 10 USD a month: at 8 USD the
+   server and database are stopped automatically. That is not a hard cap (see
+   [ADR 008](../../docs/adr/008-budget-stop-instead-of-alarm-only.md)), so still run `make destroy`.
 4. **Create the state bucket** (once): `make tf-bootstrap`.
 5. **Look at the plan**: `make tf-plan`. Nothing is created yet. Read the resource list.
 6. **Apply** (this is the step that costs money): `make tf-apply`, type `yes`.
@@ -53,4 +54,4 @@ CI runs the same on every pull request that touches this folder.
 | `secrets.tf` | generated secrets stored in SSM |
 | `ecr.tf`, `deploy_bucket.tf` | image registry, deploy bundle bucket |
 | `github_oidc.tf` | keyless GitHub to AWS login, limited to `main` of this repo |
-| `budget.tf`, `logs.tf` | cost alarm, log group |
+| `budget.tf`, `logs.tf` | cost emails and automatic stop, log group |
