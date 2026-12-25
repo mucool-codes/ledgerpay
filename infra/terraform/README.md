@@ -18,7 +18,7 @@ terminal, through the AWS CLI's login.
 3. **Set the budget email**: `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars`
    and edit `budget_email`. The file is git-ignored. The budget is 10 USD a month: at 8 USD the
    server and database are stopped automatically. That is not a hard cap (see
-   [ADR 011](../../docs/adr/011-budget-stop-instead-of-alarm-only.md)), so still run `make destroy`.
+   [ADR 012](../../docs/adr/012-budget-stop-instead-of-alarm-only.md)), so still run `make destroy`.
 4. **Create the state bucket** (once): `make tf-bootstrap`.
 5. **Look at the plan**: `make tf-plan`. Nothing is created yet. Read the resource list.
 6. **Apply** (this is the step that costs money): `make tf-apply`, type `yes`.

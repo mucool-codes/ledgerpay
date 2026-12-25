@@ -1,7 +1,7 @@
 # Two layers: emails, then an automatic stop of the two things that bill by the hour (the EC2
 # host and RDS). This is NOT a hard cap: AWS refreshes budget data only up to three times a day,
 # and disks and the public IP keep billing while stopped. `make destroy` ends the bill.
-# See docs/adr/011-budget-stop-instead-of-alarm-only.md.
+# See docs/adr/012-budget-stop-instead-of-alarm-only.md.
 resource "aws_budgets_budget" "monthly" {
   name         = "ledgerpay-monthly"
   budget_type  = "COST"

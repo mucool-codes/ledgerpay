@@ -1,4 +1,4 @@
-# ADR 011: Stop the servers near the budget, not only email about it
+# ADR 012: Stop the servers near the budget, not only email about it
 
 Status: accepted (cloud thread). Not yet exercised on a real AWS account.
 
