@@ -118,8 +118,9 @@ shows `pending` then `approved`) and `timeout_lost` (nothing happened; lookup is
 
 ### Settlement file
 A file the bank sends after the fact listing what it actually settled. The reconciler later
-compares it with the ledger. The mock produces one and can corrupt it on request (missing,
-wrong amount, duplicate row) so the reconciler can be shown to catch each.
+compares it with the ledger. The mock produces one (a row per approved authorization with its captured and refunded totals, fed by
+the payments side reporting each movement) and can corrupt it on request (missing, wrong
+amount, duplicate row) so the reconciler can be shown to catch each.
 *Here:* `Store.settlement_csv` in `services/mock_acquirer/store.py`, `/admin/settlement/inject`.
 *Interview:* "What is reconciliation and what does it catch that tests do not?"
 

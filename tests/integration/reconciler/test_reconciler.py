@@ -271,6 +271,14 @@ async def test_cli_stdout_is_only_the_json_report(
         "--settlement-file",
         str(csv_file),
     ]
+    capsys.readouterr()  # drop what setup (migrations, HTTP logs) printed
     code = await asyncio.get_running_loop().run_in_executor(None, main, args)
     assert code == 0
     assert json.loads(capsys.readouterr().out)["result"] == "pass"
+
+
+async def test_bank_never_told_about_a_capture_is_reported(world: World) -> None:
+    """The gap a real settlement file exposes: money moved here, the bank was not told."""
+    pid = await world.merchant.captured_payment(50_000)
+    report = await reconcile(world, csv=await world.settlement_csv(report=False))
+    assert kinds(report, pid) == {"settlement_wrong_amount", "settlement_state_mismatch"}

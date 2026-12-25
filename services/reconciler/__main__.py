@@ -130,7 +130,8 @@ async def nightly(args: argparse.Namespace) -> None:
 def _logs_to_stderr() -> None:
     """Send log lines to stderr. (The shared logging setup writes to stdout.)"""
     logging.basicConfig(stream=sys.stderr, format="%(message)s", force=True)
-    structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stderr))
+    # Looked up per log line, so a replaced sys.stderr (as under pytest) is never a closed file.
+    structlog.configure(logger_factory=lambda *_: structlog.PrintLogger(file=sys.stderr))
 
 
 def main(argv: list[str] | None = None) -> int:
