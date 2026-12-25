@@ -12,6 +12,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | --- | --- | --- | --- |
 | 01 | [Foundation: schema and ledger guards](journal/01-foundation-schema-and-guards.md) | The repo layout, every table, and the database rules that make bad money impossible to store | merged with the Foundation PR |
 | 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | in the Payments core PR |
+| 02b | [Payments core: telling the bank what moved](journal/02-payments-core-reporting-to-the-bank.md) | Why captures, refunds and voids are reported to the acquirer after commit, and what a lost report means | in the follow-up PR |
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
 | 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
