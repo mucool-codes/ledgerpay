@@ -94,6 +94,7 @@ async def container(api_engine: AsyncEngine, acquirer: FakeAcquirer) -> Containe
         resolver_enabled=False,
         reports_enabled=False,
         idempotency_lock_seconds=30,
+        max_requests_in_flight=10_000,  # tests here send 1,000 at once and count every answer
     )
     factory = make_session_factory(api_engine)
     await ensure_platform(factory)
