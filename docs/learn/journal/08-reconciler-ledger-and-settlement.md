@@ -28,15 +28,15 @@ once on demand (`run`, for example after a load test) or every night at 02:00 UT
   `fee - fee_back` to fee revenue (`docs/ledger.md`). A Hypothesis test checks this closed form
   equals the sum of the legs the API really posts for random refund sequences.
 - **One consistent snapshot, a grace window, and failing closed** are explained in ADR 008.
-- **Join on `request_id`.** Payments core uses the payment id as the acquirer request id and
-  does not send `payment_id` in the body, so the file's `payment_id` column is empty. The
-  parser falls back to `payment_id` when `request_id` is empty.
+- **Join on `request_id`.** Payments core uses the payment id as the acquirer request id, so
+  `request_id` is always present, while `payment_id` is an optional field the bank only echoes.
+  The parser falls back to `payment_id` when `request_id` is empty.
 - **The CSV format was agreed with the mock acquirer thread** (message exchange, before
   either of us built): the old columns stay, `amount` is the authorized amount, and three
   columns are added at the end: `captured_amount`, `refunded_amount`, `state`. Without them
   the file is "legacy" and the reconciler only compares `amount` (accepting the authorized or
-  the captured figure), so it worked against the file as it was on main when this was written
-  and keeps working when the new columns arrive.
+  the captured figure), which let this job be built before the
+  new columns existed. The file on main now has them.
 - **Declined payments have no row, and that is correct.** A row is expected only for
   payments the bank approved: authorized, captured, partially or fully refunded, or voided.
 - **Not done here:** fixing anything, storing reports in a table (needs a migration, which
@@ -85,10 +85,19 @@ Following one `python -m services.reconciler run`:
   triggers for one transaction (`session_replication_role = replica`, which needs superuser).
   That is itself the lesson: only someone who can do that can create the problems this job
   exists to find.
-
+- **The real settlement file disagreed with us, and it was right.** When the bank's new file
+  arrived, tests that expected zero mismatches failed with `settlement_wrong_amount`: payments
+  core captured money but never told the bank. The tests used a temporary stand-in that told
+  the bank, until payments core did it itself (journal
+  [02b](02-payments-core-reporting-to-the-bank.md)). The stand-in is gone: the tests now run
+  the real API, through the circuit breaker, against the real mock bank.
+- **Known limit: a lost report stays a mismatch.** Payments core tells the bank after its own
+  commit, and a report that fails all its retries is not sent again. The reconciler then flags
+  that payment every night, which is correct, until the bank is told.
+  `test_a_lost_report_to_the_bank_is_reported` pins this.
 - **Docker was not available in the build environment**, so the Compose service block was
   checked with `docker compose config` and the tests ran against a local PostgreSQL 16, but
-  the container itself was not started here. The Compose health CI job is the real proof.
+  the container itself was not started here. The Compose health CI job starts it on every PR.
 
 ## 6. Check it yourself
 
