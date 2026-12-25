@@ -110,10 +110,12 @@ async def complete(
 
 
 async def release(session: AsyncSession, merchant_id: str, key: str, token: datetime) -> None:
+    """Not when a resume marker is there: then a payment exists, even if the request that saved it
+    never heard that its commit worked. The key stays locked and a retry finishes that payment."""
     await session.execute(
         text(
             "DELETE FROM payments.idempotency_keys WHERE merchant_id = :m AND key = :k"
-            " AND status = 'in_progress' AND locked_until = :t"
+            " AND status = 'in_progress' AND locked_until = :t AND response_body IS NULL"
         ),
         {"m": merchant_id, "k": key, "t": token},
     )

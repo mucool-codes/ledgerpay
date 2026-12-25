@@ -43,21 +43,25 @@ create two payments. Now a request that has lost its lock cannot save anything. 
   bank would have held the money twice.
 - **Why the other tests missed it.** The test with 1,000 identical requests finishes in seconds, so no lock
   ever runs out. The crash test really does kill the owner. Nobody had tested an owner that is *slow*.
-- **How it can happen, step by step** (the first new test replays this). Request A claims the key and waits for a connection. After 30 seconds
+- **How it can happen, step by step** (a new test replays this). Request A claims the key and waits for a connection. After 30 seconds
   its lock ends. Request B, a retry, takes the key over, finds no payment yet, and creates one. Then A
   gets its connection and creates another. I did not trace each of the 78 payments, so some may have
   come from the deleted key described next.
 - **Reading the code with that in mind showed two more.** A late partial refund would have been posted
   twice. And a late request that failed deleted the key, even though another request owned it by then,
   so a third request could start from nothing.
-- **Tests first.** Three tests hold the first request back right after its claim. All three failed on the
-  old code: two payments, two refunds, and a deleted key. They pass now.
+- **A third way, found while reviewing the fix.** If the commit of a new payment works but the
+  confirmation gets lost, the request believes it failed and used to free the key. It no longer does
+  when the key points to a payment.
+- **The tests fail on the old code.** `test_lost_lock.py` has 11 cases: all seven writes that take a key,
+  and four special moments. On the old code 9 fail. Capture and void already passed, because the state
+  machine refuses a second one.
 
 ## 6. Check it yourself
 
 ```bash
-.venv/bin/pytest tests/integration/payments_api/test_idempotency.py -k "slow or lost"   # 3 passed
-.venv/bin/pytest tests/integration/test_db_pool.py tests/unit/test_errors.py            # 5 passed
+.venv/bin/pytest tests/integration/payments_api/test_lost_lock.py               # 11 passed
+.venv/bin/pytest tests/integration/test_db_pool.py tests/unit/test_errors.py    # 5 passed
 ```
 
 ## 7. Interview questions

@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from services.payments_api.container import Container
-from services.payments_api.services.idempotency import ApiResult, Claim, Idempotency
 from tests.integration.payments_api.conftest import FakeAcquirer, Merchant, scalar
 
 pytestmark = pytest.mark.integration
@@ -171,100 +168,3 @@ async def test_1000_concurrent_identical_creates_make_one_payment(
         )
         == 1
     )
-
-
-# ------------------------------------------------------------------ an owner that is slow, not dead
-# Found by the 10,000-client retry storm (journal 09b). Under heavy load a request can wait longer
-# than its 30-second lock. A retry then takes the key over while the first request is still alive.
-
-
-async def _expire(engine: AsyncEngine, merchant: Merchant, key: str) -> None:
-    async with engine.begin() as c:
-        await c.execute(
-            text(
-                "UPDATE payments.idempotency_keys SET locked_until = now() - interval '1 second'"
-                " WHERE merchant_id = :m AND key = :k"
-            ),
-            {"m": merchant.id, "k": key},
-        )
-
-
-class _StallFirst:
-    """Holds the first claimer back right after its claim, like a wait for a free connection."""
-
-    def __init__(self, idem: Idempotency, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.claimed, self.go_on = asyncio.Event(), asyncio.Event()
-        self._real = idem.claim
-        monkeypatch.setattr(idem, "claim", self._claim)
-
-    async def _claim(self, *args: Any) -> Claim:
-        claim = await self._real(*args)
-        if not self.claimed.is_set():
-            self.claimed.set()
-            await self.go_on.wait()
-        return claim
-
-
-async def test_a_slow_request_that_lost_its_lock_cannot_make_a_second_payment(
-    merchant: Merchant,
-    container: Container,
-    api_engine: AsyncEngine,
-    acquirer: FakeAcquirer,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    stall = _StallFirst(container.payments._idem, monkeypatch)
-    slow = asyncio.create_task(merchant.create_payment(9_000, idem="slow"))
-    await stall.claimed.wait()
-    await _expire(api_engine, merchant, "slow")
-    retry = await merchant.create_payment(9_000, idem="slow")
-    assert retry.status_code == 201
-    stall.go_on.set()
-    late = await slow
-    assert late.status_code == 409 and late.json()["error"]["code"] == "idempotency_in_progress"
-    count = "SELECT count(*) FROM payments.payments WHERE merchant_id = :m"
-    assert await scalar(api_engine, count, m=merchant.id) == 1
-    assert acquirer.authorize_calls == [retry.json()["id"]]
-    again = await merchant.create_payment(9_000, idem="slow")
-    assert again.json() == retry.json()
-
-
-async def test_a_slow_refund_that_lost_its_lock_cannot_refund_twice(
-    merchant: Merchant,
-    container: Container,
-    api_engine: AsyncEngine,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pid = await merchant.authorized_payment(10_000)
-    assert (await merchant.capture(pid)).status_code == 200
-    stall = _StallFirst(container.payments._idem, monkeypatch)
-    slow = asyncio.create_task(merchant.refund(pid, 1_000, idem="slow-refund"))
-    await stall.claimed.wait()
-    await _expire(api_engine, merchant, "slow-refund")
-    assert (await merchant.refund(pid, 1_000, idem="slow-refund")).status_code == 201
-    stall.go_on.set()
-    assert (await slow).status_code == 409
-    refunded = "SELECT refunded_amount FROM payments.payments WHERE id = :p"
-    assert await scalar(api_engine, refunded, p=pid) == 1_000
-
-
-async def test_a_request_that_lost_its_lock_cannot_free_the_new_owners_key(
-    merchant: Merchant,
-    container: Container,
-    api_engine: AsyncEngine,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    idem = container.payments._idem
-    stall = _StallFirst(idem, monkeypatch)
-
-    async def fails(_: Any) -> ApiResult:
-        raise RuntimeError("no connection")
-
-    slow = asyncio.create_task(idem.run(merchant.id, "freed", "hash", fails))
-    await stall.claimed.wait()
-    await _expire(api_engine, merchant, "freed")
-    assert (await idem.claim(merchant.id, "freed", "hash")).token  # a retry owns it now
-    stall.go_on.set()
-    with pytest.raises(RuntimeError):
-        await slow
-    left = "SELECT count(*) FROM payments.idempotency_keys WHERE merchant_id = :m AND key = 'freed'"
-    assert await scalar(api_engine, left, m=merchant.id) == 1
