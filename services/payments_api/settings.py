@@ -18,6 +18,17 @@ class ApiSettings(Settings):
     resolver_enabled: bool = True
     resolver_interval_seconds: float = 5.0
     resolver_min_age_seconds: float = 20.0
+    # Rate limit when a merchant has no override of its own: tokens per second and bucket size.
+    rate_limit_rps: int = 100
+    rate_limit_burst: int = 200
+    # Merchant and API-key lookups are cached in Redis this long. Revoking deletes the entry.
+    auth_cache_ttl_seconds: int = 60
+    # A dead Redis must not stall requests: every Redis call gives up after this long.
+    redis_timeout_seconds: float = 0.25
+    # Acquirer circuit breaker: open after this share of failures in the last N calls.
+    breaker_window: int = 20
+    breaker_failure_ratio: float = 0.5
+    breaker_open_seconds: float = 30.0
 
 
 @lru_cache

@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from services.payments_api.acquirer import Acquirer
+from services.payments_api.authcache import AuthCache
+from services.payments_api.ratelimit import RateLimiter
+from services.payments_api.resilience import CircuitBreaker, GuardedAcquirer
 from services.payments_api.services.idempotency import Idempotency
 from services.payments_api.services.merchants import MerchantService
 from services.payments_api.services.payments import PaymentService
@@ -23,6 +27,12 @@ class Container:
     payments: PaymentService
     merchants: MerchantService
     webhooks: WebhookService
+    # Hardening pieces. None means "off": tests that do not need Redis or the breaker leave
+    # them out, and a Redis outage at startup still lets the API serve (see main.py).
+    redis: Redis | None = None
+    limiter: RateLimiter | None = None
+    auth_cache: AuthCache | None = None
+    breaker: CircuitBreaker | None = None
 
 
 def build_container(
@@ -30,7 +40,13 @@ def build_container(
     engine: AsyncEngine,
     factory: async_sessionmaker[AsyncSession],
     acquirer: Acquirer,
+    *,
+    redis: Redis | None = None,
+    breaker: CircuitBreaker | None = None,
 ) -> Container:
+    if breaker is not None:
+        acquirer = GuardedAcquirer(acquirer, breaker)
+    auth_cache = AuthCache(redis, settings.auth_cache_ttl_seconds) if redis is not None else None
     idem = Idempotency(factory, settings.idempotency_lock_seconds, settings.secrets_key)
     return Container(
         settings=settings,
@@ -38,6 +54,16 @@ def build_container(
         factory=factory,
         acquirer=acquirer,
         payments=PaymentService(factory, idem, acquirer, settings.max_payment_paise),
-        merchants=MerchantService(factory, idem, settings.secrets_key),
+        merchants=MerchantService(
+            factory,
+            idem,
+            settings.secrets_key,
+            auth_cache=auth_cache,
+            allow_private_urls=settings.allow_private_webhook_urls,
+        ),
         webhooks=WebhookService(factory, idem),
+        redis=redis,
+        limiter=RateLimiter(redis) if redis is not None else None,
+        auth_cache=auth_cache,
+        breaker=breaker,
     )

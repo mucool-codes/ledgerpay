@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-from services.payments_api.deps import Cont, IdemKey, Merchant
+from services.payments_api.deps import AcquirerUp, Cont, IdemKey, Merchant
 from services.payments_api.routes.common import respond
 from services.payments_api.schemas import CaptureIn, CreatePaymentIn, RefundIn
 from services.payments_api.services.idempotency import request_hash
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/v1", tags=["payments"])
 
 @router.post("/payments", status_code=201)
 async def create_payment(
-    body: CreatePaymentIn, c: Cont, merchant: Merchant, key: IdemKey
+    body: CreatePaymentIn, c: Cont, merchant: Merchant, key: IdemKey, _: AcquirerUp
 ) -> JSONResponse:
     h = request_hash("POST", "/v1/payments", body.model_dump())
     return respond(await c.payments.create(merchant, key, h, body.amount))

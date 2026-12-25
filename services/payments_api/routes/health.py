@@ -37,8 +37,14 @@ async def readyz(c: Cont) -> JSONResponse:
         checks["postgres"] = True
     except Exception:
         checks["postgres"] = False
-    redis = urlparse(c.settings.redis_url)
-    checks["redis"] = await _tcp_ok(redis.hostname or "localhost", redis.port or 6379)
+    if c.redis is not None:
+        try:
+            checks["redis"] = bool(await c.redis.ping())
+        except Exception:
+            checks["redis"] = False
+    else:
+        redis = urlparse(c.settings.redis_url)
+        checks["redis"] = await _tcp_ok(redis.hostname or "localhost", redis.port or 6379)
     host, _, port = c.settings.kafka_bootstrap.split(",")[0].partition(":")
     checks["kafka"] = await _tcp_ok(host, int(port or 9092))
     ok = all(checks.values())
