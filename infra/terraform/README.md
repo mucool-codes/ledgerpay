@@ -15,6 +15,16 @@ terminal, through the AWS CLI's login.
    user (or an IAM user) for daily use. Do not use root keys.
 2. **Install** the AWS CLI and Terraform (>= 1.6) on your computer, run `aws configure sso` (or
    `aws configure`) and check `aws sts get-caller-identity` works.
+   If you signed in with `aws login`, Terraform can't use that profile directly. Add a second
+   profile to `~/.aws/config` that asks the AWS CLI for fresh credentials whenever it needs them,
+   then set `AWS_PROFILE=ledgerpay-tf` for the `make` commands below (replace `ledgerpay` with your
+   own profile name):
+
+   ```ini
+   [profile ledgerpay-tf]
+   region = ap-south-1
+   credential_process = aws configure export-credentials --profile ledgerpay --format process
+   ```
 3. **Set the budget email**: `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars`
    and edit `budget_email`. The file is git-ignored. The budget is 10 USD a month: at 8 USD the
    server and database are stopped automatically. That is not a hard cap (see
