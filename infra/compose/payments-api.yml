@@ -13,7 +13,7 @@ services:
       LEDGERPAY_TRACE_EXPORT: log   # one JSON line per span; read them with scripts/show_trace.py
       # Set these in the shell to change them for one run, for example a load test.
       LEDGERPAY_TRACE_SAMPLE_RATIO: ${LEDGERPAY_TRACE_SAMPLE_RATIO:-1.0}
-      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}   # uvicorn worker processes
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}   # uvicorn worker processes
       PROMETHEUS_MULTIPROC_DIR: /run/metrics   # lets /metrics add up all workers
       LEDGERPAY_ACQUIRER_URL: http://mock-acquirer:8090
       LEDGERPAY_ADMIN_API_KEY: dev-admin-key-change-me

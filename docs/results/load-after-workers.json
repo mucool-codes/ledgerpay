@@ -1,0 +1,214 @@
+{
+  "script": "load/run.py rates (load/payments.js)",
+  "date_utc": "2026-12-25T08:02:32+00:00",
+  "commit": "33c285177af8b469b7344638cdce7e6cdd39d90c",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "cloud development container (virtual machine); all services and k6 share it",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memory_gib": 15.7
+  },
+  "settings": {
+    "target": "p99 under 250 ms for create and for capture, errors under 0.1%, no dropped iterations",
+    "one_payment_is": "one create request, then one capture request",
+    "api_keys": 2,
+    "warmup_seconds": 10,
+    "k6": "grafana/k6:2.4.0",
+    "api": {
+      "LEDGERPAY_TRACE_EXPORT": "log",
+      "LEDGERPAY_TRACE_SAMPLE_RATIO": "1.0",
+      "WEB_CONCURRENCY": "2",
+      "command": "uvicorn services.payments_api.main:create_default_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 25"
+    }
+  },
+  "note": "Bottleneck fixes, part 2: part 1 plus two API worker processes. Every trace recorded, as in load-before. Measured on the code as merged, which also has the fixes of ADR 015.",
+  "rates": [
+    {
+      "payments_per_second_asked": 10,
+      "requests_per_second_asked": 20,
+      "seconds": 60,
+      "requests_sent": 1202,
+      "create": {
+        "requests": 601,
+        "p50_ms": 23.8,
+        "p95_ms": 43.9,
+        "p99_ms": 65.1,
+        "max_ms": 81.5
+      },
+      "capture": {
+        "requests": 601,
+        "p50_ms": 24.1,
+        "p95_ms": 46.7,
+        "p99_ms": 78.2,
+        "max_ms": 136.2
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 46.5,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.46,
+        "mock-acquirer": 0.11,
+        "outbox-relay": 0.06,
+        "payments-api": 0.4,
+        "postgres": 0.14,
+        "prometheus": 0.01,
+        "redis": 0.02,
+        "test-merchant": 0.11,
+        "test-merchant-b": 0.09,
+        "webhook-dispatcher": 0.22
+      },
+      "api_cpu_ms_per_request": 20.3,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    },
+    {
+      "payments_per_second_asked": 20,
+      "requests_per_second_asked": 40,
+      "seconds": 60,
+      "requests_sent": 2400,
+      "create": {
+        "requests": 1200,
+        "p50_ms": 25.4,
+        "p95_ms": 58.2,
+        "p99_ms": 112.8,
+        "max_ms": 292.3
+      },
+      "capture": {
+        "requests": 1200,
+        "p50_ms": 26.4,
+        "p95_ms": 60.9,
+        "p99_ms": 116.2,
+        "max_ms": 259.0
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 63.8,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.41,
+        "mock-acquirer": 0.14,
+        "outbox-relay": 0.07,
+        "payments-api": 0.72,
+        "postgres": 0.24,
+        "prometheus": 0.01,
+        "redis": 0.03,
+        "test-merchant": 0.14,
+        "test-merchant-b": 0.09,
+        "webhook-dispatcher": 0.39
+      },
+      "api_cpu_ms_per_request": 18.2,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    },
+    {
+      "payments_per_second_asked": 30,
+      "requests_per_second_asked": 60,
+      "seconds": 60,
+      "requests_sent": 3602,
+      "create": {
+        "requests": 1801,
+        "p50_ms": 35.9,
+        "p95_ms": 157.5,
+        "p99_ms": 266.2,
+        "max_ms": 380.6
+      },
+      "capture": {
+        "requests": 1801,
+        "p50_ms": 40.5,
+        "p95_ms": 162.5,
+        "p99_ms": 270.4,
+        "max_ms": 437.5
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 79.1,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.37,
+        "mock-acquirer": 0.16,
+        "outbox-relay": 0.08,
+        "payments-api": 1.0,
+        "postgres": 0.33,
+        "prometheus": 0.01,
+        "redis": 0.03,
+        "test-merchant": 0.16,
+        "test-merchant-b": 0.09,
+        "webhook-dispatcher": 0.55
+      },
+      "api_cpu_ms_per_request": 16.8,
+      "held": false,
+      "seconds_to_drain_afterwards": 0.3
+    },
+    {
+      "payments_per_second_asked": 40,
+      "requests_per_second_asked": 80,
+      "seconds": 60,
+      "requests_sent": 4744,
+      "create": {
+        "requests": 2372,
+        "p50_ms": 739.4,
+        "p95_ms": 1469.4,
+        "p99_ms": 1872.2,
+        "max_ms": 2388.8
+      },
+      "capture": {
+        "requests": 2372,
+        "p50_ms": 851.6,
+        "p95_ms": 1662.8,
+        "p99_ms": 2054.9,
+        "max_ms": 2979.5
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 29,
+      "machine_cpu_busy_percent": 95.0,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.3,
+        "mock-acquirer": 0.18,
+        "outbox-relay": 0.08,
+        "payments-api": 1.34,
+        "postgres": 0.43,
+        "prometheus": 0.01,
+        "redis": 0.03,
+        "test-merchant": 0.17,
+        "test-merchant-b": 0.09,
+        "webhook-dispatcher": 0.67
+      },
+      "api_cpu_ms_per_request": 17.1,
+      "held": false,
+      "seconds_to_drain_afterwards": 4.3
+    }
+  ],
+  "highest_rate_held_payments_per_second": 20,
+  "reconciler": {
+    "exit_code": 0,
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T08:07:22.251370+00:00",
+      "finished_at": "2026-12-25T08:07:22.627231+00:00",
+      "payments_checked": 6977,
+      "ledger_transactions_checked": 6977,
+      "settlement_checked": true,
+      "settlement_rows": 6977,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  },
+  "receiver": {
+    "requests": 20931,
+    "rejected_bad_signature": 0,
+    "answered_failure": 0,
+    "duplicates_acknowledged": 0,
+    "effects": 20931,
+    "order_violations": []
+  }
+}

@@ -54,6 +54,9 @@ ignore = ["S101"]
 "tests/**" = ["S105", "S106", "S608", "E501"]
 "migrations/**" = ["E501"]
 "scripts/**" = ["E501"]
+# These drive Docker on purpose and build read-only SQL from ids they created themselves.
+"load/**" = ["S603", "S607", "S608"]
+"tests/chaos/**" = ["S603", "S607", "S608", "E501"]
 
 [tool.mypy]
 python_version = "3.12"

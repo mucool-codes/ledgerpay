@@ -22,7 +22,9 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy libs services tests scripts migrations/env.py
+      - run: mypy libs services tests scripts load migrations/env.py
+      - name: The README's numbers match the saved result files
+        run: python -m load.summary --check README.md
 
   unit:
     runs-on: ubuntu-latest

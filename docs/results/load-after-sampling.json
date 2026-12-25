@@ -1,0 +1,214 @@
+{
+  "script": "load/run.py rates (load/payments.js)",
+  "date_utc": "2026-12-25T08:07:49+00:00",
+  "commit": "33c285177af8b469b7344638cdce7e6cdd39d90c",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "cloud development container (virtual machine); all services and k6 share it",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memory_gib": 15.7
+  },
+  "settings": {
+    "target": "p99 under 250 ms for create and for capture, errors under 0.1%, no dropped iterations",
+    "one_payment_is": "one create request, then one capture request",
+    "api_keys": 2,
+    "warmup_seconds": 10,
+    "k6": "grafana/k6:2.4.0",
+    "api": {
+      "LEDGERPAY_TRACE_EXPORT": "log",
+      "LEDGERPAY_TRACE_SAMPLE_RATIO": "0.01",
+      "WEB_CONCURRENCY": "2",
+      "command": "uvicorn services.payments_api.main:create_default_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 25"
+    }
+  },
+  "note": "Not a fix but a trade: same as load-after-workers, and only 1% of traces recorded, which is the production setting.",
+  "rates": [
+    {
+      "payments_per_second_asked": 10,
+      "requests_per_second_asked": 20,
+      "seconds": 60,
+      "requests_sent": 1200,
+      "create": {
+        "requests": 600,
+        "p50_ms": 21.0,
+        "p95_ms": 34.1,
+        "p99_ms": 45.8,
+        "max_ms": 107.3
+      },
+      "capture": {
+        "requests": 600,
+        "p50_ms": 20.7,
+        "p95_ms": 35.3,
+        "p99_ms": 49.3,
+        "max_ms": 95.5
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 41.5,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.44,
+        "mock-acquirer": 0.11,
+        "outbox-relay": 0.05,
+        "payments-api": 0.33,
+        "postgres": 0.13,
+        "prometheus": 0.01,
+        "redis": 0.02,
+        "test-merchant": 0.11,
+        "test-merchant-b": 0.09,
+        "webhook-dispatcher": 0.18
+      },
+      "api_cpu_ms_per_request": 16.7,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    },
+    {
+      "payments_per_second_asked": 20,
+      "requests_per_second_asked": 40,
+      "seconds": 60,
+      "requests_sent": 2400,
+      "create": {
+        "requests": 1200,
+        "p50_ms": 20.1,
+        "p95_ms": 43.8,
+        "p99_ms": 77.4,
+        "max_ms": 211.4
+      },
+      "capture": {
+        "requests": 1200,
+        "p50_ms": 20.5,
+        "p95_ms": 46.7,
+        "p99_ms": 82.4,
+        "max_ms": 157.7
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 54.5,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.42,
+        "mock-acquirer": 0.13,
+        "outbox-relay": 0.06,
+        "payments-api": 0.57,
+        "postgres": 0.22,
+        "prometheus": 0.01,
+        "redis": 0.02,
+        "test-merchant": 0.13,
+        "test-merchant-b": 0.08,
+        "webhook-dispatcher": 0.31
+      },
+      "api_cpu_ms_per_request": 14.3,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    },
+    {
+      "payments_per_second_asked": 30,
+      "requests_per_second_asked": 60,
+      "seconds": 60,
+      "requests_sent": 3602,
+      "create": {
+        "requests": 1801,
+        "p50_ms": 22.9,
+        "p95_ms": 62.7,
+        "p99_ms": 107.7,
+        "max_ms": 253.7
+      },
+      "capture": {
+        "requests": 1801,
+        "p50_ms": 24.6,
+        "p95_ms": 67.1,
+        "p99_ms": 122.3,
+        "max_ms": 222.8
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 66.5,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.35,
+        "mock-acquirer": 0.15,
+        "outbox-relay": 0.06,
+        "payments-api": 0.8,
+        "postgres": 0.3,
+        "prometheus": 0.01,
+        "redis": 0.03,
+        "test-merchant": 0.14,
+        "test-merchant-b": 0.08,
+        "webhook-dispatcher": 0.44
+      },
+      "api_cpu_ms_per_request": 13.5,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    },
+    {
+      "payments_per_second_asked": 40,
+      "requests_per_second_asked": 80,
+      "seconds": 60,
+      "requests_sent": 4802,
+      "create": {
+        "requests": 2401,
+        "p50_ms": 24.2,
+        "p95_ms": 81.1,
+        "p99_ms": 143.3,
+        "max_ms": 370.0
+      },
+      "capture": {
+        "requests": 2401,
+        "p50_ms": 27.3,
+        "p95_ms": 92.5,
+        "p99_ms": 141.4,
+        "max_ms": 319.6
+      },
+      "error_rate": 0.0,
+      "unexpected_responses": 0,
+      "dropped_iterations": 0,
+      "machine_cpu_busy_percent": 74.6,
+      "cores_in_use": {
+        "grafana": 0.01,
+        "kafka": 0.34,
+        "mock-acquirer": 0.16,
+        "outbox-relay": 0.07,
+        "payments-api": 0.95,
+        "postgres": 0.37,
+        "prometheus": 0.01,
+        "redis": 0.03,
+        "test-merchant": 0.15,
+        "test-merchant-b": 0.08,
+        "webhook-dispatcher": 0.53
+      },
+      "api_cpu_ms_per_request": 12.0,
+      "held": true,
+      "seconds_to_drain_afterwards": 0.2
+    }
+  ],
+  "highest_rate_held_payments_per_second": 40,
+  "reconciler": {
+    "exit_code": 0,
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T08:12:34.366300+00:00",
+      "finished_at": "2026-12-25T08:12:34.636365+00:00",
+      "payments_checked": 7006,
+      "ledger_transactions_checked": 7006,
+      "settlement_checked": true,
+      "settlement_rows": 7006,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  },
+  "receiver": {
+    "requests": 21018,
+    "rejected_bad_signature": 0,
+    "answered_failure": 0,
+    "duplicates_acknowledged": 0,
+    "effects": 21018,
+    "order_violations": []
+  }
+}
