@@ -18,13 +18,14 @@ is updated by every pull request, so it always lists what has actually merged.
 | 04 | [Events: outbox relay, Kafka and webhooks](journal/04-events-outbox-kafka-webhooks.md) | How a payment event gets from the database to a merchant's server: relay, Kafka, signing, retries, dead letters | this PR |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | in review (not applied to AWS yet) |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | in review |
+| 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | this PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
    Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
    005 (relay ordering with SKIP LOCKED), 006 (webhook retries, ordering limit, re-send),
-   007 (Redis fails open; the breaker is per process). The threat model is
-   [`../security.md`](../security.md).
+   007 (Redis fails open; the breaker is per process), 009 (the trace context travels in the
+   outbox row). The threat model is [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 

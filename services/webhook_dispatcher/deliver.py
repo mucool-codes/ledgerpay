@@ -143,7 +143,8 @@ class Deliverer:
         log.warning("event_dead_lettered", merchant_id=merchant_id, attempts=attempt)
 
     async def _post(self, url: str, secret: str, event: EventEnvelope, attempt: int) -> Attempt:
-        body = event.model_dump_json().encode()
+        # traceparent is internal plumbing; the merchant's signed body never carries it.
+        body = event.model_dump_json(exclude={"traceparent"}).encode()
         timestamp = int(self.clock().timestamp())
         headers = {
             "Content-Type": "application/json",
