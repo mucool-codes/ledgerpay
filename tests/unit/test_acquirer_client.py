@@ -49,3 +49,19 @@ async def test_lookup_404_means_never_seen() -> None:
         return httpx.Response(404)
 
     assert await _client(httpx.MockTransport(handler)).lookup("pay_X") is None
+
+
+async def test_report_sends_the_action_id_and_treats_a_refusal_as_final() -> None:
+    from services.payments_api.acquirer import AcquirerRejected
+
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers["X-Acquirer-Request-Id"]))
+        return httpx.Response(200 if request.url.path == "/v1/captures" else 409, json={})
+
+    acq = _client(httpx.MockTransport(handler))
+    await acq.report("capture", "cap_pay_X", {"authorization_request_id": "pay_X", "amount": 5})
+    with pytest.raises(AcquirerRejected):
+        await acq.report("void", "void_pay_X", {"authorization_request_id": "pay_X"})
+    assert seen == [("/v1/captures", "cap_pay_X"), ("/v1/voids", "void_pay_X")]

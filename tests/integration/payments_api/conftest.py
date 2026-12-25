@@ -33,9 +33,18 @@ class FakeAcquirer:
     gate: asyncio.Event | None = None  # when set, authorize waits for it
     results: dict[str, AcquirerResult] = field(default_factory=dict)
     authorize_calls: list[str] = field(default_factory=list)
+    reports: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
+    report_fails: bool = False
     entered: asyncio.Event = field(default_factory=asyncio.Event)  # set on the first authorize
 
-    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult:
+    async def authorize(
+        self,
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult:
         self.authorize_calls.append(request_id)
         self.entered.set()
         if self.gate is not None:
@@ -55,6 +64,11 @@ class FakeAcquirer:
         )
         self.results[request_id] = result
         return result
+
+    async def report(self, kind: str, request_id: str, body: dict[str, Any]) -> None:
+        self.reports.append((kind, request_id, body))
+        if self.report_fails:
+            raise AcquirerUnavailable("down")
 
     async def lookup(self, request_id: str) -> AcquirerResult | None:
         return self.results.get(request_id)
