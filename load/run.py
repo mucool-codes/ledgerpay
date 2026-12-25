@@ -2,6 +2,7 @@
 
     python -m load.run rates --rates 10,20,40 --name load-local     # fixed request rates
     python -m load.run storm --name retry-storm                     # 10,000 clients, retrying
+    python -m load.run idle --name idle-production                  # see load/idle_production.sh
 
 Needs the Compose stack (``make load`` starts it). Each run writes one JSON file into
 ``docs/results/`` with the date, commit, machine and settings next to the numbers, waits for the
@@ -237,6 +238,24 @@ def storm(args: argparse.Namespace) -> int:
     return 0 if all(checks.values()) else 1
 
 
+def idle(args: argparse.Namespace) -> int:
+    """Processor time of whatever Ledgerpay containers are running now. Starts nothing."""
+    doc = stack.provenance("load/run.py idle")
+    with stack.CpuMeter() as cpu:
+        time.sleep(args.seconds)
+    cores = cpu.cores()
+    doc["note"] = args.note
+    doc["settings"] = {"seconds": args.seconds}
+    doc["result"] = {
+        "cores_in_use_total": round(sum(cpu.cpu_seconds.values()) / cpu.wall_seconds, 3),
+        "cores_in_use": cores,
+        "machine_cpu_busy_percent": cpu.machine_busy_percent,
+    }
+    print(json.dumps(doc["result"], indent=1))
+    stack.save(args.name, doc)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m load.run", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -250,12 +269,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--payments", type=int, default=1000)
     s.add_argument("--copies", type=int, default=10)
     s.add_argument("--merchants", type=int, default=100)
-    for x in (r, s):
+    i = sub.add_parser("idle")
+    i.add_argument("--seconds", type=int, default=60)
+    for x in (r, s, i):
         x.add_argument("--name", required=True, help="file name in docs/results, without .json")
         x.add_argument("--note", default="", help="saved with the result")
     for x in (r, s):
         x.add_argument("--fresh", action="store_true", help="wipe LOCAL Compose data first")
     args = p.parse_args(argv)
+    if args.command == "idle":
+        return idle(args)
     args.live = getattr(args, "live", None)
     args.admin_key = os.environ["LEDGERPAY_ADMIN_API_KEY"] if args.live else stack.ADMIN_KEY
     args.network = "host" if args.live else stack.PROJECT_NETWORK

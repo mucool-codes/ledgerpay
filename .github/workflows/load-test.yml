@@ -1,0 +1,86 @@
+name: Load and chaos
+
+# Weekly proof that the numbers still hold: a short load test, the retry storm and the chaos
+# tests on a fresh Compose stack, posted as a job summary. The full JSON files are uploaded as
+# artifacts. GitHub runs a schedule only from the repository's default branch.
+#
+# It also runs on pull requests that change these tests, so they are tested themselves.
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 03:30 UTC (09:00 in India)
+  workflow_dispatch:
+  pull_request:
+    paths: ["load/**", "tests/chaos/**", ".github/workflows/load-test.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LOAD_MACHINE: GitHub Actions ubuntu-latest runner; all services and k6 share it
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: pyproject.toml}
+      - run: make install
+      - run: .venv/bin/python -m load.run rates --fresh --rates 10,20,30 --seconds 60 --name ci-load
+      - run: .venv/bin/python -m load.run storm --name ci-storm
+      - if: always()
+        run: .venv/bin/python -m load.summary docs/results/ci-*.json >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: load-results, path: docs/results/ci-*.json}
+
+  chaos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: pyproject.toml}
+      - run: make install
+      - run: make chaos
+      - if: always()
+        run: .venv/bin/python -m load.summary docs/results/chaos-*.json >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: chaos-results, path: docs/results/chaos-*.json}
+
+  outage:
+    # Ten minutes of merchant downtime with the real retry waits: about 50 minutes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, ref: "${{ github.event.pull_request.head.sha || github.sha }}"}
+      - id: needed
+        name: On a pull request, only when this test or the dispatcher changed
+        env: {BASE: "${{ github.base_ref }}"}
+        run: |
+          if [ -z "$BASE" ] || git diff --name-only "origin/$BASE...HEAD" |
+            grep -Eq '^(tests/chaos/test_outage.py|services/webhook_dispatcher/)'; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.needed.outputs.run
+        uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: pyproject.toml}
+      - if: steps.needed.outputs.run
+        run: make install
+      - if: steps.needed.outputs.run
+        run: make chaos-outage
+      - if: always() && steps.needed.outputs.run
+        run: .venv/bin/python -m load.summary docs/results/merchant-outage.json >> "$GITHUB_STEP_SUMMARY"
+      - if: always() && steps.needed.outputs.run
+        uses: actions/upload-artifact@v4
+        with: {name: outage-result, path: docs/results/merchant-outage.json}

@@ -253,7 +253,7 @@ def _cpu_seconds() -> dict[str, float]:
                     f"/containers/{c['Id']}/stats", params={"stream": "false", "one-shot": "true"}
                 ).json()
                 used = stats["cpu_stats"]["cpu_usage"]["total_usage"] / 1e9
-                out[name.removeprefix("ledgerpay-").removesuffix("-1")] = used
+                out[re.sub(r"^ledgerpay-(prodcheck-)?|-1$", "", name)] = used
     return out
 
 
