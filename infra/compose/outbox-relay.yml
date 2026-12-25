@@ -1,0 +1,3 @@
+# outbox-relay service block. Owned by the thread that builds this service; the shared
+# anchors (x-app) live in infra/docker-compose.yml. Empty until then.
+services: {}
