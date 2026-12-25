@@ -57,7 +57,7 @@ limiter off for a nicer number.
 6. `tests/chaos/test_kills.py`: three kills of each service, then the checks.
 7. `tests/chaos/test_outage.py`: ten minutes without the merchant's server, with the real waits.
 8. `load/summary.py` and `load/readme_block.py`: result files to Markdown.
-9. `load/live.sh`: the same for the deployed system, with the processor use of the server and database.
+9. `load/live.py`: the same for the deployed system, with the processor use of the server and database.
 10. `.github/workflows/load-test.yml`: every Monday, and on changes to these files.
 
 ## 5. What went wrong and how it was fixed
@@ -95,6 +95,14 @@ limiter off for a nicer number.
 - **The first run on GitHub failed** because the script used Compose before the `.env` file existed. On my
   machine the file was always there. The script now makes it first.
 
+- **On GitHub's machine the reconciler reported 4,203 mismatches** after the storm, and it was right. The
+  two load tests rebuilt the containers in between, and the pretend bank keeps its records only in
+  memory. So the ledger held payments that the bank had forgotten. Each test now starts with empty data. It
+  was my test's fault, but a real bank losing records would look exactly like this.
+- **The live script would have failed on the day.** It was a shell script tested on Linux, and it had to run
+  on Windows. It also sent the admin key over plain HTTP. The cloud thread caught both by reading it. It is
+  Python now, creates its merchants on the server, and has been rehearsed: the production setup on my
+  machine, with a pretend `aws` command. What only a real deploy can test is AWS itself.
 - **An idle system was not idle.** In early trials the local setup used most of a core with no traffic, a
   third of it for Kafka's health check, which starts a Java process each time. The cloud thread made
   those checks slower in production. With that setting the idle system uses 0.15 of a core

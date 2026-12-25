@@ -94,23 +94,23 @@ def count(query: str) -> int:
 
 
 # ------------------------------------------------------------------ merchants
-def create_merchants(n: int, api: str = API, admin_key: str = ADMIN_KEY) -> list[dict[str, str]]:
+def create_merchants(n: int) -> list[dict[str, str]]:
     """New merchants through the admin API, each with one API key. Many merchants let a load
     test go past the per-key rate limit without switching the limiter off."""
     out = []
-    with httpx.Client(base_url=api, timeout=30) as http:
+    with httpx.Client(base_url=API, timeout=30) as http:
         for _ in range(n):
-            made = _admin(http, admin_key, "/v1/merchants", {"name": "Load test"})
-            key = _admin(http, admin_key, f"/v1/merchants/{made['id']}/api_keys", {})
+            made = _admin(http, "/v1/merchants", {"name": "Load test"})
+            key = _admin(http, f"/v1/merchants/{made['id']}/api_keys", {})
             out.append({"id": made["id"], "key": key["key"], "key_id": key["id"]})
     return out
 
 
-def _admin(http: httpx.Client, admin_key: str, path: str, body: dict[str, Any]) -> dict[str, Any]:
+def _admin(http: httpx.Client, path: str, body: dict[str, Any]) -> dict[str, Any]:
     r = http.post(
         path,
         json=body,
-        headers={"Authorization": f"Bearer {admin_key}", "Idempotency-Key": f"load-{uuid.uuid4()}"},
+        headers={"Authorization": f"Bearer {ADMIN_KEY}", "Idempotency-Key": f"load-{uuid.uuid4()}"},
     )
     r.raise_for_status()
     return dict(r.json())
@@ -235,7 +235,7 @@ def api_settings() -> dict[str, str]:
 def save(name: str, doc: dict[str, Any]) -> Path:
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"{name}.json"
-    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"saved {path.relative_to(ROOT)}")
     return path
 

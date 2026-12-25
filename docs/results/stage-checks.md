@@ -69,4 +69,4 @@ load runs are on demand and weekly.
 | --- | --- | --- |
 | Zero duplicate charges under 10,000 concurrent retried requests | Proven, after a fix | [`retry-storm.json`](retry-storm.json). The first run, [`retry-storm-before.json`](retry-storm-before.json), failed and led to ADR 015 |
 | Weekly load test posts its numbers | Built; first scheduled run is still to come | `.github/workflows/load-test.yml`, Mondays 03:30 UTC. The same jobs passed on the pull request that added them |
-| p50/p95/p99 at a stated rate on AWS | **Not measured yet** | `load/live.sh` is ready for the deploy window |
+| p50/p95/p99 at a stated rate on AWS | **Not measured yet** | `load/live.py` is ready for the deploy window |

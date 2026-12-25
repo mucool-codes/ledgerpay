@@ -22,7 +22,9 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 @pytest.fixture(scope="session")
 def running_stack() -> None:
-    stack.up()
+    """Empty, not just running: the bank keeps its records in memory, so a rebuilt bank next to an
+    old database would look like thousands of missing settlements to the reconciler."""
+    stack.fresh()
 
 
 @pytest.fixture

@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -31,12 +33,26 @@ TARGET_ERROR_RATE = 0.001
 MERCHANT_RPS = 80  # stay under the default limit of 100 requests per second per API key
 
 
+@dataclass
+class Live:
+    """A deployed system to test instead of the local stack. Used by ``load/live.py``."""
+
+    api: str
+    machine: str
+    merchants: list[dict[str, str]]
+
+
+def merchants_needed(rates: str) -> int:
+    return max(2, -(-max(int(r) for r in rates.split(",")) * 2 // MERCHANT_RPS))
+
+
 def k6(script: str, env: dict[str, Any], merchants: list[dict[str, str]], net: str) -> Any:
     """Run one k6 script in a container next to the stack and return its summary."""
     with tempfile.TemporaryDirectory() as work:
         Path(work, "merchants.json").write_text(json.dumps(merchants))
-        cmd = ["docker", "run", "--rm", "--network", net,
-               "--user", f"{os.getuid()}:{os.getgid()}",
+        # On Linux k6 must write the summary as us. Windows has no user ids and needs none.
+        user = ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+        cmd = ["docker", "run", "--rm", "--network", net, *user,
                "-v", f"{work}:/work", "-v", f"{stack.ROOT / 'load'}:/scripts:ro"]  # fmt: skip
         for k, v in env.items():
             cmd += ["-e", f"{k}={v}"]
@@ -74,7 +90,7 @@ def one_rate(
 ) -> dict[str, Any]:
     env = {"API": args.k6_api, "RATE": rate, "RUN": f"{args.name}-{rate}-{int(time.time())}",
            "WARMUP": f"{args.warmup}s", "DURATION": f"{args.seconds}s"}  # fmt: skip
-    with stack.CpuMeter() as cpu:
+    with nullcontext() if args.live else stack.CpuMeter() as cpu:
         m = k6("payments.js", env, merchants, args.network)
     reqs = _value(m, "http_reqs{scenario:measured}", "count")
     out = {
@@ -88,7 +104,7 @@ def one_rate(
         "unexpected_responses": int(_value(m, "unexpected_responses{scenario:measured}", "count")),
         "dropped_iterations": int(_value(m, "dropped_iterations{scenario:measured}", "count")),
     }
-    if not args.live:
+    if cpu is not None:
         out["machine_cpu_busy_percent"] = cpu.machine_busy_percent
         out["cores_in_use"] = cpu.cores()
         everything = _value(m, "http_reqs", "count")  # warm-up included: the meter saw it too
@@ -111,10 +127,10 @@ def one_rate(
 
 def rates(args: argparse.Namespace) -> int:
     wanted = [int(r) for r in args.rates.split(",")]
-    merchants = stack.create_merchants(
-        max(2, -(-max(wanted) * 2 // MERCHANT_RPS)), args.api, args.admin_key
-    )
-    if not args.live:
+    if args.live:
+        merchants = args.live.merchants
+    else:
+        merchants = stack.create_merchants(merchants_needed(args.rates))
         stack.send_webhooks_to_test_merchant(merchants)
     doc = stack.provenance("load/run.py rates (load/payments.js)")
     doc["settings"] = {
@@ -126,7 +142,7 @@ def rates(args: argparse.Namespace) -> int:
         "k6": K6_IMAGE,
     }
     if args.live:
-        doc["machine"] = {"where": args.live}
+        doc["machine"] = {"where": args.live.machine}
     else:
         doc["settings"]["api"] = stack.api_settings()
     doc["note"] = args.note
@@ -256,15 +272,13 @@ def idle(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, live: Live | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m load.run", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("rates")
     r.add_argument("--rates", default="10,20,40", help="payments per second, comma separated")
     r.add_argument("--seconds", type=int, default=60)
     r.add_argument("--warmup", type=int, default=10)
-    r.add_argument("--live", metavar="MACHINE", help="test a deployed URL; describes the machine")
-    r.add_argument("--api", default=stack.API)
     s = sub.add_parser("storm")
     s.add_argument("--payments", type=int, default=1000)
     s.add_argument("--copies", type=int, default=10)
@@ -279,10 +293,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if args.command == "idle":
         return idle(args)
-    args.live = getattr(args, "live", None)
-    args.admin_key = os.environ["LEDGERPAY_ADMIN_API_KEY"] if args.live else stack.ADMIN_KEY
-    args.network = "host" if args.live else stack.PROJECT_NETWORK
-    args.k6_api = args.api if args.live else "http://payments-api:8000"
+    args.live = live
+    args.network = "bridge" if live else stack.PROJECT_NETWORK
+    args.k6_api = live.api if live else "http://payments-api:8000"
     if not args.live:
         stack.fresh() if args.fresh else stack.up()
     return rates(args) if args.command == "rates" else storm(args)

@@ -39,12 +39,12 @@ typecheck:
 
 load: .env          ## load test at fixed rates, then 10,000 retrying clients; wipes local Compose data
 	.venv/bin/python -m load.run rates --fresh --name load-local
-	.venv/bin/python -m load.run storm --name storm-local
+	.venv/bin/python -m load.run storm --fresh --name storm-local
 
-chaos: .env         ## kill the relay, the dispatcher and the API while payments run
+chaos: .env         ## kill the relay, the dispatcher and the API while payments run; wipes local data
 	CHAOS=1 .venv/bin/pytest tests/chaos/test_kills.py -v
 
-chaos-outage: .env  ## merchant down for 10 minutes with the real retry waits (about 50 minutes)
+chaos-outage: .env  ## merchant down for 10 minutes with the real retry waits (about 50 minutes; wipes local data)
 	CHAOS=1 CHAOS_OUTAGE=1 .venv/bin/pytest tests/chaos/test_outage.py -v -s
 
 results:            ## rebuild the README's results tables from docs/results

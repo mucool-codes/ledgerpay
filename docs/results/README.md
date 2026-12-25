@@ -20,7 +20,7 @@ typed by hand, except the `note` that says what a run was for.
 
 [`stage-checks.md`](stage-checks.md) lists every check in the build spec and what proves it.
 
-Not here yet: `live-load.json`, `live-cpu.json` and `live-reconciliation.json`, which `load/live.sh` writes
+Not here yet: `live-load.json`, `live-cpu.json` and `live-reconciliation.json`, which `load/live.py` writes
 during the first AWS deploy.
 
 **About the `commit` field.** These runs were made on a working branch. Pull requests here are squashed

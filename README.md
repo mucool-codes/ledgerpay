@@ -107,7 +107,8 @@ More in [`docs/webhooks.md`](docs/webhooks.md).
 ## Deploy to AWS
 
 The Terraform code creates one server and one small database. The steps and the cost are in
-[`infra/terraform/README.md`](infra/terraform/README.md).
+[`infra/terraform/README.md`](infra/terraform/README.md). `python -m load.live --help` measures the
+deployed system.
 
 **Run `make destroy` whenever you are not showing it.** The server and database cost money every hour
 they exist.
