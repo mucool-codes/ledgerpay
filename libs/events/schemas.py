@@ -65,6 +65,10 @@ class EventEnvelope(_Frozen):
     version: Literal[1] = 1
     occurred_at: datetime
     data: dict[str, object]
+    # Internal: W3C trace context so the dispatcher continues the API's trace. It travels on
+    # Kafka and in retry/dead-letter messages but is never sent to merchants (see
+    # webhook_dispatcher.deliver._post).
+    traceparent: str | None = None
 
     def typed_data(self) -> PaymentData | RefundData:
         model = DATA_MODELS[self.event_type]

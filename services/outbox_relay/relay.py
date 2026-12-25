@@ -30,7 +30,7 @@ log = get_logger("outbox_relay")
 # published_at commits with the lock release), so it blocks its successors.
 SELECT_BATCH = text(
     """
-    SELECT o.id, o.seq, o.aggregate_id, o.event_type, o.payload, o.created_at
+    SELECT o.id, o.seq, o.aggregate_id, o.event_type, o.payload, o.created_at, o.traceparent
     FROM payments.outbox o
     WHERE o.published_at IS NULL
       AND NOT EXISTS (
@@ -57,6 +57,7 @@ class OutboxRow:
     event_type: str
     payload: dict[str, Any]
     created_at: datetime
+    traceparent: str | None = None
 
 
 class Publisher(Protocol):
@@ -84,21 +85,22 @@ def encode_event(row: OutboxRow) -> tuple[bytes, bytes]:
                 event_type=known,
                 occurred_at=row.created_at,
                 data=row.payload,
+                traceparent=row.traceparent,
             )
         except ValueError as exc:
             raise InvalidOutboxRow(f"{row.id}: {exc}") from exc
         value = envelope.model_dump_json().encode()
     else:
-        value = json.dumps(
-            {
-                "event_id": row.id,
-                "event_type": row.event_type,
-                "version": 1,
-                "occurred_at": row.created_at.isoformat(),
-                "data": row.payload,
-            },
-            separators=(",", ":"),
-        ).encode()
+        doc: dict[str, Any] = {
+            "event_id": row.id,
+            "event_type": row.event_type,
+            "version": 1,
+            "occurred_at": row.created_at.isoformat(),
+            "data": row.payload,
+        }
+        if row.traceparent is not None:
+            doc["traceparent"] = row.traceparent
+        value = json.dumps(doc, separators=(",", ":")).encode()
     return row.aggregate_id.encode(), value
 
 
