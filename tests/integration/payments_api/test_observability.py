@@ -28,6 +28,7 @@ from services.outbox_relay.relay import relay_once, run_relay
 from services.payments_api.container import Container
 from services.webhook_dispatcher.deliver import Deliverer
 from services.webhook_dispatcher.runner import KafkaProducer, run_main_consumer, run_retry_consumer
+from tests.integration.events_support import approve_any_url
 from tests.integration.payments_api.conftest import new_merchant
 from tests.telemetry_support import fresh_spans
 
@@ -103,6 +104,7 @@ async def test_one_trace_runs_from_the_api_through_kafka_to_the_webhook_and_its_
         max_attempts=2,
         retry_topic=retry,
         dlq_topic=dlq,
+        check_url=approve_any_url,
     )
     spans = fresh_spans()
     group = f"g-{suffix}"

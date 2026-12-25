@@ -15,7 +15,7 @@ from services.outbox_relay.relay import InvalidOutboxRow, OutboxRow, encode_even
 from services.webhook_dispatcher.backoff import DEFAULT_DELAYS, JITTER, MAX_ATTEMPTS, delay_after
 from services.webhook_dispatcher.scheduler import DelayQueue
 from services.webhook_dispatcher.signing import sign, verify
-from tests.integration.events_support import payment_payload
+from tests.integration.events_support import approve_any_url, payment_payload
 
 # ---------------------------------------------------------------- signing
 
@@ -177,7 +177,7 @@ async def test_the_merchant_body_never_contains_the_trace_context() -> None:
         return httpx.Response(200)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        deliverer = Deliverer(None, http, None, "unused")  # type: ignore[arg-type]
+        deliverer = Deliverer(None, http, None, "unused", check_url=approve_any_url)  # type: ignore[arg-type]
         attempt = await deliverer._post("https://merchant.test/hook", "whsec_x", event, 1)
     assert attempt.succeeded
     assert b"traceparent" not in seen[0]

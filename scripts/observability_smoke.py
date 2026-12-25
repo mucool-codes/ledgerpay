@@ -1,7 +1,7 @@
 """Drive one payment through a running stack and check that it can be observed.
 
-Uses only the standard library, so it runs on a bare machine. It creates a merchant whose webhook
-is the test merchant, makes and captures a payment, waits for the webhooks, then checks that
+Uses only the standard library, so it runs on a bare machine. It makes and captures a payment for
+seeded merchant A, waits for the webhooks, then checks that
 Prometheus scrapes every service, that every dashboard query is valid, and that Grafana has
 loaded the dashboard. Prints the payment id as the last line, for scripts/show_trace.py.
 Run through infra/check_observability.sh.
@@ -22,11 +22,9 @@ from typing import Any
 
 API = os.environ.get("API_URL", "http://localhost:8000")
 MERCHANT = os.environ.get("MERCHANT_URL", "http://localhost:8091")
-# The test merchant's address as the dispatcher sees it.
-HOOK = os.environ.get("HOOK_URL", "http://test-merchant:8091/webhook")
 PROMETHEUS = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
 GRAFANA = os.environ.get("GRAFANA_URL", "http://localhost:3000")  # empty = skip
-ADMIN_KEY = os.environ.get("LEDGERPAY_ADMIN_API_KEY", "dev-admin-key-change-me")
+MERCHANT_KEY = "lp_test_dev_merchant_a_key"  # noqa: S105 - public seed value, scripts/seed.py
 DASHBOARD = Path("infra/grafana/provisioning/dashboards/ledgerpay.json")
 
 
@@ -55,17 +53,12 @@ def wait_for(what: str, ready: Callable[[], bool], seconds: float = 60) -> None:
 
 
 def main() -> None:
-    merchant = call(
-        "POST", f"{API}/v1/merchants", {"name": "Smoke", "webhook_url": HOOK}, ADMIN_KEY
-    )
-    key = call("POST", f"{API}/v1/merchants/{merchant['id']}/api_keys", {"mode": "test"}, ADMIN_KEY)
-    call("POST", f"{MERCHANT}/control/reset")
-    call("PUT", f"{MERCHANT}/control/secret", {"secret": merchant["webhook_secret"]})
-    payment = call("POST", f"{API}/v1/payments", {"amount": 50_000}, key["key"])
-    call("POST", f"{API}/v1/payments/{payment['id']}/capture", {}, key["key"])
+    payment = call("POST", f"{API}/v1/payments", {"amount": 50_000}, MERCHANT_KEY)
+    call("POST", f"{API}/v1/payments/{payment['id']}/capture", {}, MERCHANT_KEY)
 
     def delivered() -> bool:
-        return int(call("GET", f"{MERCHANT}/control/summary")["effects"]) >= 3
+        effects = call("GET", f"{MERCHANT}/control/effects")
+        return [e["payment_id"] for e in effects].count(payment["id"]) >= 3
 
     wait_for("merchant received created, authorized and captured", delivered)
     wait_for("Prometheus scrapes all three services", lambda: len(query("up == 1")) == 3)

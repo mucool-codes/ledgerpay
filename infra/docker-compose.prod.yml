@@ -16,6 +16,10 @@ x-prod: &prod
     LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?from SSM}
     # Spans are log lines and CloudWatch bills by the gigabyte: keep 1 trace in 100 (ADR 010).
     LEDGERPAY_TRACE_SAMPLE_RATIO: "0.01"
+    # The base files turn this on for the local test merchant, and Compose merges environment
+    # maps, so it must be turned off here or the SSRF guard is disabled in production.
+    # scripts/check_prod_compose.py (a CI step) fails if any service ends up with it on.
+    LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS: "false"
   logging:
     driver: awslogs
     options:

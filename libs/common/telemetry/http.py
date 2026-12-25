@@ -92,7 +92,9 @@ class TracedClient(httpx.AsyncClient):
         with tracer().start_as_current_span(
             f"{self._peer} {request.method}",
             kind=SpanKind.CLIENT,
-            attributes={"server.address": request.url.host},
+            # The dispatcher connects to an address it has already checked, so its URL holds an
+            # IP. The Host header has the name in both cases.
+            attributes={"server.address": request.headers.get("host", request.url.host)},
             # The exception text can contain the full URL, so record only its type.
             record_exception=False,
             set_status_on_exception=False,

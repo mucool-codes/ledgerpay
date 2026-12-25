@@ -98,11 +98,14 @@ async def test_outgoing_calls_record_the_host_only_and_send_no_trace_header() ->
     async with TracedClient(peer="merchant", transport=httpx.MockTransport(handler)) as c:
         with tracer().start_as_current_span("parent"):
             await c.post("https://shop.test/hook?token=hunter2")
+            await c.post("https://203.0.113.9/hook", headers={"Host": "shop.test"})
             with pytest.raises(httpx.ConnectError):
                 await c.post("https://shop.test/down?token=hunter2")
     assert all("traceparent" not in r.headers for r in seen)
     calls = [s for s in spans.get_finished_spans() if s.kind is SpanKind.CLIENT]
-    assert len(calls) == 2 and all(not s.status.is_ok for s in calls)
+    assert len(calls) == 3 and all(not s.status.is_ok for s in calls)
+    # The dispatcher calls a checked IP; the span still names the merchant's host.
+    assert {(s.attributes or {})["server.address"] for s in calls} == {"shop.test"}
     assert "hunter2" not in " ".join(s.to_json() for s in calls)
 
 

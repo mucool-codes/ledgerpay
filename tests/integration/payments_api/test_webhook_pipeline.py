@@ -17,6 +17,7 @@ from services.payments_api.container import Container
 from services.webhook_dispatcher.deliver import Deliverer
 from services.webhook_dispatcher.messages import RetryMessage
 from services.webhook_dispatcher.signing import SIGNATURE_HEADER, verify
+from tests.integration.events_support import approve_any_url
 from tests.integration.payments_api.conftest import new_merchant
 
 pytestmark = pytest.mark.integration
@@ -73,6 +74,7 @@ async def test_api_events_reach_the_merchant_in_order_and_resend_works(
         kafka,
         container.settings.secrets_key,
         max_attempts=2,
+        check_url=approve_any_url,
     )
 
     pid = await merchant.captured_payment(50_000)
