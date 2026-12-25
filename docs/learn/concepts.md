@@ -135,6 +135,14 @@ Delivery is at least once, so a consumer must tolerate duplicates. The test merc
 each `event_id` and applies it once, acknowledging repeats without repeating the effect.
 *Here:* `webhook` in `tests/merchant_server/app.py`; test `test_duplicate_event_is_acknowledged_but_applied_once`.
 *Interview:* "Kafka is at-least-once. How do you avoid double effects?"
+### Container health check and `--wait`
+A health check is a small command Docker runs inside a container on a timer (for example
+`pg_isready`); the container is `healthy` only while it succeeds. `docker compose up --wait`
+returns only when every service is healthy, and `depends_on: condition: service_healthy`
+uses the same signal to order startup.
+*Here:* `infra/docker-compose.yml`, `infra/check_compose_health.sh`, CI job `compose-health`.
+*Interview:* "How do you make sure service B starts only after the database is ready?"
+
 ## Cloud (stage 7)
 
 ### Budget alarm (AWS Budgets)
