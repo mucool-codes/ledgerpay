@@ -37,7 +37,7 @@ fmt:
 	.venv/bin/ruff check . --fix && .venv/bin/ruff format .
 
 typecheck:
-	.venv/bin/mypy libs tests scripts migrations/env.py
+	.venv/bin/mypy libs services tests scripts migrations/env.py
 
 load:               ## k6 load tests (added by the proof thread)
 	@echo "load tests arrive with the proof thread (load/)"; exit 1
