@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Iterator
 
 import httpx
 import pytest
+import structlog
 from cryptography.fernet import Fernet
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -27,6 +29,19 @@ pytestmark = pytest.mark.integration
 SECRETS_KEY = Fernet.generate_key().decode()  # random per run, so no key literal is committed
 
 
+@pytest.fixture
+def restore_logging() -> Iterator[None]:
+    """configure_logging replaces the root handlers; put them back so other tests are unaffected."""
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    config = structlog.get_config()
+    yield
+    root.handlers[:] = handlers
+    root.setLevel(level)
+    structlog.configure(**config)
+
+
+@pytest.mark.usefixtures("restore_logging")
 async def test_no_secret_reaches_the_logs(
     api_engine: AsyncEngine,
     redis_url: str,
@@ -50,7 +65,9 @@ async def test_no_secret_reaches_the_logs(
     )
     transport = httpx.ASGITransport(app=create_app(container), raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60) as c:
-        m = await new_merchant(c, webhook_url="https://merchant.example/hook")
+        # No webhook_url: its outbox rows would otherwise be delivered by the webhook pipeline test
+        # (which drains the whole outbox) using a different secrets key.
+        m = await new_merchant(c)
         pid = await m.captured_payment()
         assert (await m.refund(pid, 100)).status_code == 201
         await m.get(pid)

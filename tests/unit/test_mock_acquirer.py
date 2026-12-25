@@ -164,7 +164,7 @@ async def test_config_can_change_at_runtime(client: httpx.AsyncClient) -> None:
     assert r.json()["status"] == "approved"
 
 
-# ---- settlement file -------------------------------------------------------------------
+# ---- capture, refund, void and the settlement file -----------------------------------------
 
 
 def _rows(csv_text: str) -> list[dict[str, str]]:
@@ -174,47 +174,131 @@ def _rows(csv_text: str) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(csv_text)))
 
 
-async def _three(client: httpx.AsyncClient) -> None:
-    for i in (1, 2, 3):
-        await client.post(
-            "/v1/authorize",
-            json={**BODY, "amount": i * 1000, "payment_id": f"pay_{i}", "merchant_id": "mer_1"},
-            headers={H: f"s{i}"},
-        )
+async def _auth(client: httpx.AsyncClient, rid: str = "a1", amount: int = 10_000) -> None:
+    r = await client.post(
+        "/v1/authorize",
+        json={"amount": amount, "currency": "INR", "payment_id": "pay_1", "merchant_id": "mer_1"},
+        headers={H: rid},
+    )
+    assert r.json()["status"] == "approved"
+
+
+async def _op(
+    client: httpx.AsyncClient, kind: str, rid: str, amount: int | None = None, auth: str = "a1"
+) -> httpx.Response:
+    body: dict[str, object] = {"authorization_request_id": auth}
+    if amount is not None:
+        body["amount"] = amount
+    return await client.post(f"/v1/{kind}", json=body, headers={H: rid})
+
+
+async def test_capture_is_idempotent_and_returns_status(client: httpx.AsyncClient) -> None:
+    await _auth(client)
+    first = await _op(client, "captures", "c1", 6_000)
+    again = await _op(client, "captures", "c1", 6_000)
+    assert first.status_code == 200
+    assert first.json()["status"] == "captured"
+    assert first.json() == again.json()
+    assert len(_rows((await client.get("/v1/settlement")).text)) == 1  # one row, not two
+
+
+async def test_capture_cannot_exceed_authorization(client: httpx.AsyncClient) -> None:
+    await _auth(client)
+    assert (await _op(client, "captures", "c1", 6_000)).status_code == 200
+    assert (await _op(client, "captures", "c2", 4_001)).status_code == 422
+    assert (await _op(client, "captures", "c3", 4_000)).status_code == 200
+
+
+async def test_refund_cannot_exceed_captured(client: httpx.AsyncClient) -> None:
+    await _auth(client)
+    await _op(client, "captures", "c1", 5_000)
+    assert (await _op(client, "refunds", "r1", 2_000)).status_code == 200
+    assert (await _op(client, "refunds", "r2", 3_001)).status_code == 422
+    assert (await _op(client, "refunds", "r3", 3_000)).status_code == 200
+
+
+async def test_operation_id_reused_with_other_amount_is_422(client: httpx.AsyncClient) -> None:
+    await _auth(client)
+    await _op(client, "captures", "c1", 5_000)
+    assert (await _op(client, "captures", "c1", 4_000)).status_code == 422
+    assert (await _op(client, "refunds", "c1", 5_000)).status_code == 422
+
+
+async def test_void_rules(client: httpx.AsyncClient) -> None:
+    await _auth(client, "a1")
+    await _auth(client, "a2")
+    assert (await _op(client, "voids", "v1", auth="a1")).json()["status"] == "voided"
+    assert (await _op(client, "voids", "v1", auth="a1")).status_code == 200  # replay
+    assert (await _op(client, "captures", "c1", 100, auth="a1")).status_code == 409
+    await _op(client, "captures", "c2", 100, auth="a2")
+    assert (await _op(client, "voids", "v2", auth="a2")).status_code == 409
+
+
+async def test_operations_on_unknown_or_declined_authorization(client: httpx.AsyncClient) -> None:
+    assert (await _op(client, "captures", "c1", 100, auth="nope")).status_code == 404
+    await client.post("/v1/authorize", json={**BODY, "simulate": "decline"}, headers={H: "d"})
+    assert (await _op(client, "captures", "c2", 100, auth="d")).status_code == 409
+
+
+async def test_operation_error_simulation_stores_nothing(client: httpx.AsyncClient) -> None:
+    await _auth(client)
+    r = await client.post(
+        "/v1/captures",
+        json={"authorization_request_id": "a1", "amount": 100, "simulate": "error"},
+        headers={H: "c1"},
+    )
+    assert r.status_code == 503
+    assert (await _op(client, "captures", "c1", 100)).status_code == 200
+
+
+async def test_settlement_has_one_row_per_approved_authorization(
+    client: httpx.AsyncClient,
+) -> None:
+    await _auth(client, "a1", 10_000)
+    await _auth(client, "a2", 3_000)  # never captured
+    await _auth(client, "a3", 2_000)
+    await _op(client, "voids", "v3", auth="a3")
+    await _auth(client, "a4", 1_000)
+    await _op(client, "captures", "c4", 1_000, auth="a4")
+    await _op(client, "refunds", "r4", 1_000, auth="a4")
     await client.post("/v1/authorize", json={**BODY, "simulate": "decline"}, headers={H: "dx"})
-
-
-async def test_settlement_lists_only_approved(client: httpx.AsyncClient) -> None:
-    await _three(client)
+    await _op(client, "captures", "c1", 10_000)
+    await _op(client, "refunds", "r1", 2_500)
     rows = _rows((await client.get("/v1/settlement")).text)
-    assert [(r["payment_id"], r["amount"]) for r in rows] == [
-        ("pay_1", "1000"),
-        ("pay_2", "2000"),
-        ("pay_3", "3000"),
+    got = [
+        (r["request_id"], r["amount"], r["captured_amount"], r["refunded_amount"], r["state"])
+        for r in rows
     ]
+    assert got == [
+        ("a1", "10000", "10000", "2500", "partially_refunded"),
+        ("a2", "3000", "0", "0", "authorized"),
+        ("a3", "2000", "0", "0", "voided"),
+        ("a4", "1000", "1000", "1000", "refunded"),
+    ]
+    assert rows[0]["payment_id"] == "pay_1"
     assert all(r["acquirer_ref"].startswith("acq_") for r in rows)
 
 
 async def test_injected_missing_wrong_amount_and_duplicate(client: httpx.AsyncClient) -> None:
-    await _three(client)
-    await client.post("/admin/settlement/inject", json={"kind": "missing", "request_id": "s1"})
+    for i in (1, 2, 3):
+        await _auth(client, f"a{i}", 1_000 * i)
+        await _op(client, "captures", f"c{i}", 1_000 * i, auth=f"a{i}")
+    await _auth(client, "a4", 500)  # authorized only
+    await client.post("/admin/settlement/inject", json={"kind": "missing", "request_id": "a1"})
     await client.post(
-        "/admin/settlement/inject", json={"kind": "wrong_amount", "request_id": "s2", "delta": -1}
+        "/admin/settlement/inject", json={"kind": "wrong_amount", "request_id": "a2", "delta": -1}
     )
-    await client.post("/admin/settlement/inject", json={"kind": "duplicate", "request_id": "s3"})
+    await client.post("/admin/settlement/inject", json={"kind": "duplicate", "request_id": "a3"})
+    await client.post(
+        "/admin/settlement/inject", json={"kind": "wrong_amount", "request_id": "a4", "delta": 7}
+    )
     rows = _rows((await client.get("/v1/settlement")).text)
-    assert [(r["payment_id"], r["amount"]) for r in rows] == [
-        ("pay_2", "1999"),
-        ("pay_3", "3000"),
-        ("pay_3", "3000"),
+    assert [(r["request_id"], r["amount"], r["captured_amount"]) for r in rows] == [
+        ("a2", "2000", "1999"),
+        ("a3", "3000", "3000"),
+        ("a3", "3000", "3000"),
+        ("a4", "507", "0"),
     ]
     # Clearing the injections restores the true file: the records were never changed.
     await client.delete("/admin/settlement/inject")
-    assert len(_rows((await client.get("/v1/settlement")).text)) == 3
-
-
-async def test_settle_endpoint_changes_settled_amount(client: httpx.AsyncClient) -> None:
-    await _three(client)
-    await client.post("/admin/settlement/settle", json={"request_id": "s1", "amount": 400})
-    rows = _rows((await client.get("/v1/settlement")).text)
-    assert rows[0]["amount"] == "400"
+    assert len(_rows((await client.get("/v1/settlement")).text)) == 4

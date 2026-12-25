@@ -57,7 +57,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["migrations/versions"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "alembic.*"]
+module = ["testcontainers.*", "alembic.*", "aiokafka.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
