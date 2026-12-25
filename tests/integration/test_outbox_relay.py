@@ -171,7 +171,7 @@ async def _wait_until_published(engine: AsyncEngine, count: int, patience: float
         await asyncio.sleep(0.05)
 
 
-async def test_relay_copies_the_trace_context_from_the_row_to_the_message(engine, sessions) -> None:  # type: ignore[no-untyped-def]
+async def test_relay_keeps_the_trace_id_of_the_row_in_the_message(engine, sessions) -> None:  # type: ignore[no-untyped-def]
     tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
     expected = await _seed(engine, 1)
     (pid,) = expected
@@ -191,4 +191,6 @@ async def test_relay_copies_the_trace_context_from_the_row_to_the_message(engine
     cap = Capture()
     while await relay_once(sessions, cap, batch_size=100):
         pass
-    assert cap.docs and all(d["traceparent"] == tp for d in cap.docs)
+    # Same trace id. The span id changes when tracing is on, because the relay adds its own span.
+    trace_id = tp.split("-")[1]
+    assert cap.docs and all(str(d["traceparent"]).split("-")[1] == trace_id for d in cap.docs)

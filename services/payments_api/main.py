@@ -12,6 +12,10 @@ from fastapi import FastAPI, Request, Response
 from libs.common.db import make_engine, make_session_factory
 from libs.common.ids import new_ulid
 from libs.common.logging import bind_context, configure_logging, get_logger
+from libs.common.telemetry import samplers
+from libs.common.telemetry.db import trace_engine
+from libs.common.telemetry.http import TelemetryMiddleware
+from libs.common.telemetry.tracing import configure_tracing, shutdown_tracing
 from services.payments_api.acquirer import HttpAcquirer
 from services.payments_api.bootstrap import ensure_platform
 from services.payments_api.container import Container, build_container
@@ -36,6 +40,7 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task: asyncio.Task[None] | None = None
+        sampling: list[asyncio.Task[None]] = []
         if bootstrap:
             await ensure_platform(container.factory)
         if container.settings.resolver_enabled:
@@ -47,6 +52,12 @@ def create_app(
                     container.settings.resolver_min_age_seconds,
                 )
             )
+        if own_resources:
+            f = container.factory
+            sampling = [
+                asyncio.create_task(samplers.every(5, lambda: samplers.sample_outbox_lag(f))),
+                asyncio.create_task(samplers.every(30, lambda: samplers.sample_payments(f))),
+            ]
         try:
             yield
         finally:
@@ -57,10 +68,21 @@ def create_app(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            for t in sampling:
+                t.cancel()
+            await asyncio.gather(*sampling, return_exceptions=True)
             if own_resources:
                 await _close_resources(container)
+                shutdown_tracing()
 
-    app = FastAPI(title="Ledgerpay", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Ledgerpay",
+        version="0.1.0",
+        lifespan=lifespan,
+        # Recent FastAPI versions trace every request themselves as soon as a tracer exists. That
+        # would double each trace and accept the caller's trace id; TelemetryMiddleware does not.
+        telemetry={"tracing": False},
+    )
     app.state.container = container
     install_error_handlers(app)
 
@@ -74,6 +96,8 @@ def create_app(
         response = await call_next(request)
         response.headers["X-Request-Id"] = rid
         return response
+
+    app.add_middleware(TelemetryMiddleware)  # last added = outermost
 
     for module in (health, merchants, payments, webhooks):
         app.include_router(module.router)
@@ -92,7 +116,9 @@ async def _close_resources(container: Container) -> None:
 def create_default_app() -> FastAPI:
     settings = ApiSettings()
     configure_logging("payments-api", settings.log_level)
+    configure_tracing("payments-api", settings.trace_export, settings.trace_sample_ratio)
     engine = make_engine(settings.database_url)
+    trace_engine(engine)
     factory = make_session_factory(engine)
     acquirer = HttpAcquirer(
         settings.acquirer_url, settings.acquirer_timeout_seconds, settings.acquirer_attempts

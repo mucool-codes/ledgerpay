@@ -6,7 +6,8 @@ from typing import Annotated
 
 from fastapi import Depends, Header, Request
 
-from libs.common.logging import get_logger
+from libs.common.logging import bind_context, get_logger
+from libs.common.telemetry.metrics import RATE_LIMITED
 from services.payments_api import auth
 from services.payments_api.container import Container
 from services.payments_api.errors import ApiError
@@ -26,6 +27,7 @@ async def current_merchant(
     c: Cont, authorization: Annotated[str | None, Header()] = None
 ) -> auth.MerchantContext:
     merchant = await auth.authenticate_merchant(c.factory, authorization, c.auth_cache)
+    bind_context(merchant_id=merchant.id)
     await enforce_rate_limit(c, merchant)
     return merchant
 
@@ -43,6 +45,7 @@ async def enforce_rate_limit(c: Container, merchant: auth.MerchantContext) -> No
         log.warning("rate_limiter_unavailable", error=type(exc).__name__)
         return
     if not decision.allowed:
+        RATE_LIMITED.inc()
         raise ApiError(
             429,
             "rate_limit_error",

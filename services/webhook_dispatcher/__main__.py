@@ -6,11 +6,13 @@ import asyncio
 import signal
 from functools import partial
 
-import httpx
-
 from libs.common.db import make_engine, make_session_factory
 from libs.common.logging import configure_logging, get_logger
 from libs.common.netguard import check_webhook_url
+from libs.common.telemetry.db import trace_engine
+from libs.common.telemetry.http import TracedClient
+from libs.common.telemetry.metrics import serve_metrics
+from libs.common.telemetry.tracing import configure_tracing, shutdown_tracing
 from services.webhook_dispatcher.config import get_dispatcher_settings
 from services.webhook_dispatcher.deliver import Deliverer
 from services.webhook_dispatcher.runner import (
@@ -24,13 +26,16 @@ from services.webhook_dispatcher.runner import (
 async def main() -> None:
     cfg = get_dispatcher_settings()
     configure_logging("webhook-dispatcher", cfg.log_level)
+    configure_tracing("webhook-dispatcher", cfg.trace_export, cfg.trace_sample_ratio)
+    serve_metrics(cfg.metrics_port)
     log = get_logger("webhook_dispatcher")
     engine = make_engine()
+    trace_engine(engine)
     producer = KafkaProducer(cfg.kafka_bootstrap)
     await producer.start()
     # No redirects (the target would be unchecked) and no proxy from the environment (it would
     # do its own DNS lookup and bypass the checked address). See safe_http.py.
-    async with httpx.AsyncClient(follow_redirects=False, trust_env=False) as http:
+    async with TracedClient(peer="merchant", follow_redirects=False, trust_env=False) as http:
         deliverer = Deliverer(
             make_session_factory(engine),
             http,
@@ -60,6 +65,7 @@ async def main() -> None:
             log.info("dispatcher_stopped")
             await producer.stop()
             await engine.dispose()
+            shutdown_tracing()
 
 
 if __name__ == "__main__":

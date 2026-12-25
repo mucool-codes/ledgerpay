@@ -13,6 +13,8 @@ from typing import Literal, Protocol
 
 import httpx
 
+from libs.common.telemetry.http import TracedClient
+
 
 class AcquirerUnavailable(Exception):
     """Timeout, connection failure or a 5xx: we do not know what the bank decided."""
@@ -65,7 +67,9 @@ def _parse(body: dict[str, object]) -> AcquirerResult:
 
 class HttpAcquirer:
     def __init__(self, base_url: str, timeout: float, attempts: int = 2) -> None:
-        self._client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
+        self._client: httpx.AsyncClient = TracedClient(
+            peer="acquirer", base_url=base_url, timeout=timeout
+        )
         self._attempts = max(1, attempts)
 
     async def aclose(self) -> None:

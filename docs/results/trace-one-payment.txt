@@ -1,0 +1,54 @@
+# One payment followed from the API to the webhook
+# Date: 2026-12-25. Machine: cloud build container, 4 CPUs; services as plain processes (no Docker), PostgreSQL 16, Kafka 3.8.0.
+# Made by scripts/observability_smoke.py, then: scripts/show_trace.py --payment pay_01MANV0N0Z9FAR5VJE6G3DR3N2 --require payments-api,outbox-relay,webhook-dispatcher
+# Shows structure, not performance: a single payment on a cold start.
+
+trace 6af77ae1b19003d721d29b158d46617a
+    start       took     service            span
+      0.0 ms      42.2 ms  payments-api       POST /v1/payments
+     13.9 ms       0.8 ms  payments-api         db SELECT
+     16.8 ms       0.4 ms  payments-api         db INSERT
+     19.2 ms       0.9 ms  payments-api         db INSERT
+     21.4 ms       0.7 ms  payments-api         db INSERT
+     22.9 ms       0.7 ms  payments-api         db INSERT
+     24.0 ms       0.4 ms  payments-api         db UPDATE
+     25.2 ms       4.1 ms  payments-api         acquirer POST
+     34.8 ms       1.0 ms  payments-api         db SELECT
+     36.5 ms       0.6 ms  payments-api         db INSERT
+     37.9 ms       1.8 ms  payments-api         db UPDATE
+     40.0 ms       0.7 ms  payments-api         db INSERT
+     41.1 ms       0.2 ms  payments-api         db UPDATE
+     61.1 ms       8.5 ms  outbox-relay         outbox publish payment.created
+     70.8 ms      42.4 ms  webhook-dispatcher     webhook deliver payment.created
+     83.2 ms       1.4 ms  webhook-dispatcher       db SELECT
+     86.3 ms       0.6 ms  webhook-dispatcher       db SELECT
+     89.1 ms      21.4 ms  webhook-dispatcher       merchant POST
+    111.5 ms       0.8 ms  webhook-dispatcher       db INSERT
+     73.7 ms       6.5 ms  outbox-relay         outbox publish payment.authorized
+    114.7 ms       6.8 ms  webhook-dispatcher     webhook deliver payment.authorized
+    115.6 ms       0.4 ms  webhook-dispatcher       db SELECT
+    116.7 ms       0.3 ms  webhook-dispatcher       db SELECT
+    117.7 ms       1.5 ms  webhook-dispatcher       merchant POST
+    120.3 ms       0.4 ms  webhook-dispatcher       db INSERT
+
+trace 97b11986b96d5438457544add8369dfa
+    start       took     service            span
+      0.0 ms      14.5 ms  payments-api       POST /v1/payments/{payment_id}/capture
+      2.2 ms       0.4 ms  payments-api         db INSERT
+      4.3 ms       0.6 ms  payments-api         db SELECT
+      5.7 ms       1.2 ms  payments-api         db UPDATE
+      7.2 ms       0.3 ms  payments-api         db INSERT
+      7.9 ms       0.4 ms  payments-api         db SELECT
+      8.6 ms       0.6 ms  payments-api         db INSERT
+      9.5 ms       1.0 ms  payments-api         db INSERT
+     10.7 ms       0.3 ms  payments-api         db INSERT
+     11.3 ms       0.3 ms  payments-api         db INSERT
+     12.0 ms       0.3 ms  payments-api         db INSERT
+     12.6 ms       0.3 ms  payments-api         db UPDATE
+     40.1 ms       6.3 ms  outbox-relay         outbox publish payment.captured
+     79.9 ms       5.7 ms  webhook-dispatcher     webhook deliver payment.captured
+     80.7 ms       0.3 ms  webhook-dispatcher       db SELECT
+     81.7 ms       0.3 ms  webhook-dispatcher       db SELECT
+     82.6 ms       1.1 ms  webhook-dispatcher       merchant POST
+     84.3 ms       0.4 ms  webhook-dispatcher       db INSERT
+
