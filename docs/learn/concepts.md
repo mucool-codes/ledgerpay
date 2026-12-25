@@ -77,7 +77,7 @@ Instead of writing to the database and then calling Kafka (which can fail betwee
 write the event into an `outbox` table in the **same transaction** as the change. A separate
 relay publishes outbox rows later. Duplicates are possible, so consumers must be idempotent.
 *Here:* table `payments.outbox`, with `seq` for ordering and a partial index on unpublished
-rows. The relay itself arrives with the Events thread.
+rows. The relay is `services/outbox_relay` (journal 04).
 *Interview:* "How do you avoid the dual-write problem?"
 
 ### ULID (prefixed IDs)
@@ -255,3 +255,56 @@ first, use a stable request id, and later ask the other side "what happened to r
 instead of blindly retrying.
 *Here:* `services/resolver.py`; `test_acquirer_timeout.py`.
 *Interview:* "A payment call timed out. Did the customer get charged?"
+
+## Events (outbox relay, Kafka, webhooks)
+
+### At-least-once delivery and idempotent consumers
+Every message is delivered one or more times, never zero. Duplicates happen after crashes, so
+the receiver must make a second copy harmless, usually by remembering the event id.
+*Here:* the relay may publish a row twice; `Deliverer.handle_payment_event` skips events that
+already have a row in `webhooks.webhook_deliveries`; `UNIQUE (event_id, attempt)` is the last guard.
+*Interview:* "Is exactly-once delivery possible?" Not across systems; at-least-once plus
+idempotent handling gives an exactly-once *effect*.
+
+### Consumer group and offset commit
+A consumer group shares a topic's partitions among its members; each partition goes to one
+member at a time. The *offset* is a bookmark of how far the group has read. Committing it
+after the work is done means a crash re-reads the message instead of skipping it.
+*Here:* `run_main_consumer` commits after delivery and recording; `scheduler.py` commits the
+retry topic only up to the lowest unfinished message.
+*Interview:* "When do you commit offsets, and what goes wrong if you commit too early?"
+
+### Dead-letter queue
+A topic for messages that kept failing, so they stop being retried but are not lost and a
+person or an API call can deal with them.
+*Here:* `webhooks.dlq.v1`, written after attempt 7; re-send goes through a `webhook.resend`
+outbox row.
+*Interview:* "What do you do with messages you cannot process?"
+
+### Exponential back-off with jitter
+Wait longer after each failure (here about 10 s, 1 min, 5 min, 30 min, 2 h, 6 h) and add a
+random plus or minus 20% so thousands of failed deliveries do not all retry at the same second.
+*Here:* `services/webhook_dispatcher/backoff.py`.
+*Interview:* "Why jitter?"
+
+### HMAC webhook signature
+A keyed hash (HMAC-SHA256) of `"<timestamp>.<body>"` with a secret shared with the merchant,
+sent in `Ledgerpay-Signature`. It shows who sent the body and that it was not changed; the
+timestamp inside lets the receiver reject old copies (replay).
+*Here:* `services/webhook_dispatcher/signing.py` (`sign`, `verify`).
+*Interview:* "How do you secure webhooks? Why a constant-time comparison?"
+
+### Kafka topic, partition and key
+A topic is a named log split into partitions; order is guaranteed only inside one partition.
+The message key decides the partition, so keying by payment id keeps one payment's events in
+order.
+*Here:* `payments.events.v1` (6 partitions, key = payment id); `libs/events/topics.py`.
+*Interview:* "How do you get ordering in Kafka?"
+
+### SELECT ... FOR UPDATE SKIP LOCKED
+Lock the rows you read and silently skip rows another transaction has locked, so several
+workers can share one queue table without waiting for each other.
+*Here:* `SELECT_BATCH` in `services/outbox_relay/relay.py`, plus a `NOT EXISTS` filter that
+keeps per-payment order (ADR 005).
+*Interview:* "How do you build a job queue in Postgres?"
+
