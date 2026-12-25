@@ -321,6 +321,47 @@ none left means refuse and say when to retry. Allows bursts while holding a stea
 *Here:* `RateLimiter`; `test_limiter_is_exact_under_concurrency`.
 *Interview:* "Token bucket versus fixed window: what goes wrong with a fixed window?"
 
+## Reconciler (stage 6)
+
+### Reconciliation
+Comparing two independent records of the same fact and listing every difference, the way you
+check a bank statement against your own receipts. Here: the ledger against the payments table,
+and our payments against the bank's settlement file. It finds problems; it does not fix them.
+*Here:* `services/reconciler/`; tests `tests/integration/reconciler/test_reconciler.py`.
+*Interview:* "How do you know the money in your system is right?"
+
+### Consistent snapshot (REPEATABLE READ)
+A database transaction mode in which every query sees the data as it was when the transaction
+began, even while others commit changes. Reading the payments table and the ledger in one such
+transaction means they cannot disagree just because a payment landed in between.
+*Here:* `run_reconciliation` in `services/reconciler/job.py`; see ADR 008.
+*Interview:* "How do you run a big consistent report on a live database without locking it?"
+
+### Grace window
+Leaving out the newest items from a comparison because the other side may not have caught up
+yet. Counted in the report so nothing is hidden.
+*Here:* `--grace-seconds` and `payments_skipped_recent`.
+*Interview:* "How do you avoid false alarms when two systems update at slightly different times?"
+
+### Fail closed
+When a check cannot run, the answer is "failed", never "fine". Here exit code 2 means "could
+not look", distinct from 0 ("looked, all good") and 1 ("looked, found problems").
+*Here:* `run_once` in `services/reconciler/__main__.py`; test `test_cli_exit_codes_and_report_file`.
+*Interview:* "What should a monitoring job do when its own data source is down?"
+
+### Exit code as a contract
+A command line program tells scripts and CI whether it succeeded through its exit code, so
+the Proof thread can run the reconciler after a load test and fail the build on a mismatch.
+*Here:* `main` in `services/reconciler/__main__.py`.
+*Interview:* "How does a CI step know a custom tool failed?"
+
+### Settlement file (the reconciler's side)
+See also "Settlement file" in the mock acquirer section. The reconciler expects one row per
+approved authorization, joined on `request_id` (the payment id), and reports missing,
+duplicate, wrong-amount, wrong-state, unknown and unexpected rows, each with the payment id.
+*Here:* `services/reconciler/settlement.py`.
+*Interview:* "Why is a duplicate settlement row a problem?"
+
 ## Events (outbox relay, Kafka, webhooks)
 
 ### At-least-once delivery and idempotent consumers
