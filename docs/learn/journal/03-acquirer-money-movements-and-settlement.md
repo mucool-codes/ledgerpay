@@ -1,4 +1,4 @@
-# 04. Acquirer capture, refund and void, and a truthful settlement file
+# 03 (part 3). Acquirer capture, refund and void, and a truthful settlement file
 
 Thread: Mock acquirer and test merchant (wave 1), follow-up. Builds on
 [journal 03](03-mock-acquirer-and-test-merchant.md); read

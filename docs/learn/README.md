@@ -14,7 +14,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | in the Payments core PR |
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
-| 04 | [Acquirer captures, refunds, voids and settlement](journal/04-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
+| 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | in review (not applied to AWS yet) |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
