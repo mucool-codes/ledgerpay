@@ -1,0 +1,85 @@
+"""Client for the mock acquirer's HTTP contract.
+
+POST /v1/authorize        header X-Acquirer-Request-Id, body {amount, currency}
+GET  /v1/authorizations/{request_id}
+Both answer {"request_id", "status": "approved"|"declined"|"pending", "acquirer_ref", "reason"}.
+The acquirer is idempotent on the request id, so every retry reuses the payment's id.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+import httpx
+
+
+class AcquirerUnavailable(Exception):
+    """Timeout, connection failure or a 5xx: we do not know what the bank decided."""
+
+
+@dataclass(frozen=True)
+class AcquirerResult:
+    status: Literal["approved", "declined", "pending"]
+    acquirer_ref: str | None = None
+    reason: str | None = None
+
+
+class Acquirer(Protocol):
+    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult: ...
+
+    async def lookup(self, request_id: str) -> AcquirerResult | None:
+        """The acquirer's current answer for a request id, or None if it never saw it."""
+        ...
+
+
+def _parse(body: dict[str, object]) -> AcquirerResult:
+    status = body.get("status")
+    if status not in ("approved", "declined", "pending"):
+        raise AcquirerUnavailable(f"unexpected acquirer status {status!r}")
+    ref, reason = body.get("acquirer_ref"), body.get("reason")
+    return AcquirerResult(
+        status,
+        str(ref) if ref is not None else None,
+        str(reason) if reason is not None else None,
+    )
+
+
+class HttpAcquirer:
+    def __init__(self, base_url: str, timeout: float, attempts: int = 2) -> None:
+        self._client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
+        self._attempts = max(1, attempts)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult:
+        last: Exception | None = None
+        for _ in range(self._attempts):
+            try:
+                resp = await self._client.post(
+                    "/v1/authorize",
+                    headers={"X-Acquirer-Request-Id": request_id},
+                    json={"amount": amount, "currency": currency},
+                )
+            except httpx.HTTPError as exc:  # timeout, refused, reset
+                last = exc
+                continue
+            if resp.status_code >= 500:
+                last = AcquirerUnavailable(f"acquirer answered {resp.status_code}")
+                continue
+            if resp.status_code != 200:
+                raise AcquirerUnavailable(f"acquirer answered {resp.status_code}")
+            return _parse(resp.json())
+        raise AcquirerUnavailable(f"acquirer unreachable: {type(last).__name__}") from last
+
+    async def lookup(self, request_id: str) -> AcquirerResult | None:
+        try:
+            resp = await self._client.get(f"/v1/authorizations/{request_id}")
+        except httpx.HTTPError as exc:
+            raise AcquirerUnavailable(f"acquirer unreachable: {type(exc).__name__}") from exc
+        if resp.status_code == 404:
+            return None
+        if resp.status_code != 200:
+            raise AcquirerUnavailable(f"acquirer answered {resp.status_code}")
+        return _parse(resp.json())

@@ -1,0 +1,47 @@
+"""Liveness and readiness. /metrics is added by the observability thread."""
+
+from __future__ import annotations
+
+import asyncio
+from urllib.parse import urlparse
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from services.payments_api.deps import Cont
+
+router = APIRouter(tags=["health"])
+
+
+async def _tcp_ok(host: str, port: int, wait: float = 1.0) -> bool:
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), wait)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    return True
+
+
+@router.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get("/readyz")
+async def readyz(c: Cont) -> JSONResponse:
+    checks: dict[str, bool] = {}
+    try:
+        async with c.factory() as s:
+            await s.execute(text("SELECT 1"))
+        checks["postgres"] = True
+    except Exception:
+        checks["postgres"] = False
+    redis = urlparse(c.settings.redis_url)
+    checks["redis"] = await _tcp_ok(redis.hostname or "localhost", redis.port or 6379)
+    host, _, port = c.settings.kafka_bootstrap.split(",")[0].partition(":")
+    checks["kafka"] = await _tcp_ok(host, int(port or 9092))
+    ok = all(checks.values())
+    return JSONResponse(
+        {"status": "ready" if ok else "not_ready", "checks": checks}, status_code=200 if ok else 503
+    )

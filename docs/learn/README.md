@@ -11,14 +11,20 @@ is updated by every pull request, so it always lists what has actually merged.
 | # | Entry | What it explains | Status |
 | --- | --- | --- | --- |
 | 01 | [Foundation: schema and ledger guards](journal/01-foundation-schema-and-guards.md) | The repo layout, every table, and the database rules that make bad money impossible to store | merged with the Foundation PR |
+| 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | in the Payments core PR |
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | in review |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | in review (not applied to AWS yet) |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
+   So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
+   Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create).
+4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
+   [`../openapi.json`](../openapi.json) (the generated API description).
 
 ## Planned entries (not written yet)
 
-Payments core (stages 1-2), events (stage 3), hardening (stage 4), observability (stage 5), reconciler (stage 6), proof, then
+Events (stage 3), hardening (stage 4), observability (stage 5), reconciler (stage 6),
+proof, then
 `interview-prep.md`. Each appears in the table above only when it merges.
 
 ## How an entry is laid out

@@ -197,3 +197,52 @@ A second compose file layered over the first. The base file describes local deve
 prod file swaps built images for ECR images, points at RDS, and sends logs to CloudWatch,
 without copying the whole definition.
 *Here:* `infra/docker-compose.prod.yml` (`!reset` and `!override` remove or replace base values).
+
+## Payments core
+
+### Cursor pagination
+Instead of "page 3" (`OFFSET`), the client sends the id of the last row it saw and asks for
+rows after it. Rows added or removed meanwhile cannot make a row repeat or vanish. Works here
+because ids are ULIDs, which sort by creation time.
+*Here:* `list_payments` in `repositories/payments.py`; test `test_get_and_list_with_filters_and_cursor`.
+*Interview:* "Why is OFFSET pagination a problem on a changing table?"
+
+### Idempotency key
+A client-chosen string sent with a write. The server remembers the first outcome and returns
+the same outcome for retries, so a retry never repeats the side effect (a second charge).
+Same key with a different request is an error.
+*Here:* `services/idempotency.py`, table `idempotency_keys`; tests in `test_idempotency.py`.
+*Interview:* "How would you stop a double charge when a client retries after a timeout?"
+
+### Isolation level (READ COMMITTED)
+How much of other transactions' work a transaction can see. READ COMMITTED (Postgres default):
+each statement sees what was committed before it started. It allows "read, check, write"
+races, so Ledgerpay adds row locks. SERIALIZABLE prevents more but aborts and needs retries.
+*Here:* [ADR 003](../adr/003-read-committed-plus-row-locks.md); `test_the_race_the_row_lock_prevents`.
+*Interview:* "Which isolation level did you use and why?"
+
+### Property-based testing
+Instead of hand-picked examples, state a rule that must always hold ("every posting balances")
+and let a tool (Hypothesis) generate hundreds of random inputs, then shrink a failure to the
+smallest case.
+*Here:* `tests/property/test_ledger_properties.py`, `tests/unit/test_ledger_posting.py`.
+*Interview:* "What is a property test and when beats an example test?"
+
+### Rounding half up
+When a value falls exactly halfway between two paise, round up. Done with integers
+(`(2n + d) // (2d)`), never floats. One rule, written down, so every fee is reproducible.
+*Here:* `round_half_up_div` in `libs/ledger/posting.py`; table of examples in `docs/ledger.md`.
+*Interview:* "How do you round money, and where does the leftover go?"
+
+### Row lock (SELECT FOR UPDATE)
+`SELECT ... FOR UPDATE` reads a row and locks it until your transaction ends; others wanting
+the same lock wait. It makes "check then write" safe for that row.
+*Here:* `get_payment(..., lock=True)` in `repositories/payments.py`, used by `PaymentService._locked`.
+*Interview:* "Pessimistic vs optimistic locking: when each?"
+
+### Timeout reconciliation (the resolver)
+When a call to another system times out you do not know whether it worked. Record the intent
+first, use a stable request id, and later ask the other side "what happened to request X?"
+instead of blindly retrying.
+*Here:* `services/resolver.py`; `test_acquirer_timeout.py`.
+*Interview:* "A payment call timed out. Did the customer get charged?"
