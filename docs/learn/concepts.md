@@ -169,6 +169,14 @@ restarts; an Elastic IP keeps the smoke-test URL stable. AWS charges per hour fo
 IPv4 address.
 *Here:* `aws_eip.app` in `infra/terraform/ec2.tf`.
 
+### credential_process (sign-in that renews itself)
+A setting in the AWS config file that names a command to run whenever credentials are needed. The
+tool runs it again when the old credentials expire, so a long job doesn't stop halfway.
+*Here:* Terraform can't read an `aws login` sign-in, and exported credentials last only minutes,
+while creating a database takes longer. See `infra/terraform/README.md`.
+*Interview:* "How do you give a tool short-lived credentials for a long job?" Let it ask for new
+ones, instead of copying a set that will expire.
+
 ### GitHub OIDC (keyless login to AWS)
 Instead of storing an AWS access key in GitHub (which can leak and never expires), the workflow
 asks GitHub for a short-lived signed token that says "I am repo X, branch Y". AWS is set up to
