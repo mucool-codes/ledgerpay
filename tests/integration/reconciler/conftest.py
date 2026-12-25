@@ -30,6 +30,7 @@ from services.payments_api.acquirer import HttpAcquirer
 from services.payments_api.bootstrap import ensure_platform
 from services.payments_api.container import Container, build_container
 from services.payments_api.main import create_app
+from services.payments_api.resilience import CircuitBreaker
 from services.payments_api.settings import ApiSettings
 from tests.integration.conftest import _alembic
 from tests.integration.payments_api.conftest import ADMIN_KEY, Merchant, new_merchant
@@ -59,55 +60,10 @@ class World:
     engine: AsyncEngine
     client: httpx.AsyncClient
     bank_client: httpx.AsyncClient
-    bank_store: Any
+    acquirer: HttpAcquirer
     merchant: Merchant
 
-    async def report_to_bank(self) -> None:
-        """Tell the bank about every capture, refund and void, as payments core is meant to.
-
-        Until payments core reports these itself, this stands in for it. It is idempotent
-        (each call has a stable request id), so it can run before every settlement fetch.
-        """
-        async with self.engine.connect() as c:
-            pays = (
-                await c.execute(
-                    text(
-                        "SELECT id, merchant_id, status, captured_amount FROM payments.payments"
-                        " WHERE acquirer_ref IS NOT NULL ORDER BY id"
-                    )
-                )
-            ).all()
-            refunds = (
-                await c.execute(
-                    text(
-                        "SELECT id, payment_id, amount FROM payments.refunds"
-                        " WHERE status <> 'failed' ORDER BY id"
-                    )
-                )
-            ).all()
-        calls: list[tuple[str, str, dict[str, Any]]] = []
-        for pid, mid, status, captured in pays:
-            if status == "voided":
-                calls.append((f"void_{pid}", "/v1/voids", {"authorization_request_id": pid}))
-            if captured:
-                body = {
-                    "authorization_request_id": pid,
-                    "amount": int(captured),
-                    "merchant_id": mid,
-                }
-                calls.append((f"cap_{pid}", "/v1/captures", body))
-        for rid, pid, amount in refunds:
-            body = {"authorization_request_id": pid, "amount": int(amount)}
-            calls.append((f"ref_{rid}", "/v1/refunds", body))
-        for request_id, path, body in calls:
-            r = await self.bank_client.post(
-                path, json=body, headers={"X-Acquirer-Request-Id": request_id}
-            )
-            assert r.status_code == 200, r.text
-
-    async def settlement_csv(self, *, report: bool = True) -> str:
-        if report:
-            await self.report_to_bank()
+    async def settlement_csv(self) -> str:
         return str((await self.bank_client.get("/v1/settlement")).text)
 
     async def inject(self, kind: str, request_id: str, delta: int = 0) -> None:
@@ -143,14 +99,16 @@ async def world(recon_engine: AsyncEngine) -> AsyncIterator[World]:
     )
     factory = make_session_factory(recon_engine)
     await ensure_platform(factory)
-    container: Container = build_container(settings, recon_engine, factory, acquirer)
+    container: Container = build_container(
+        settings, recon_engine, factory, acquirer, breaker=CircuitBreaker()
+    )
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=create_app(container)),
         base_url="http://test",
         timeout=60,
     )
     merchant = await new_merchant(client)
-    yield World(recon_engine, client, bank_client, bank_app.state.store, merchant)
+    yield World(recon_engine, client, bank_client, acquirer, merchant)
     await client.aclose()
     await bank_client.aclose()
     await acquirer.aclose()

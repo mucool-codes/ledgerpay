@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -13,7 +13,12 @@ from libs.events.schemas import EventType
 from libs.ledger import store as ledger
 from libs.ledger.posting import capture_legs, refund_legs
 from services.payments_api import state_machine as sm
-from services.payments_api.acquirer import Acquirer, AcquirerResult, AcquirerUnavailable
+from services.payments_api.acquirer import (
+    Acquirer,
+    AcquirerRejected,
+    AcquirerResult,
+    AcquirerUnavailable,
+)
 from services.payments_api.auth import MerchantContext
 from services.payments_api.errors import ApiError, conflict, invalid_request, not_found
 from services.payments_api.models import Payment, Refund
@@ -160,7 +165,9 @@ class PaymentService:
             # id, so asking again can never create a second authorization.
             result: AcquirerResult | None
             try:
-                result = await self._acquirer.authorize(payment_id, amount, "INR")
+                result = await self._acquirer.authorize(
+                    payment_id, amount, "INR", payment_id, merchant.id
+                )
             except AcquirerUnavailable as exc:
                 log.warning("acquirer_unavailable", error=str(exc))
                 result = None
@@ -207,7 +214,19 @@ class PaymentService:
             await s.flush()
             return ApiResult(200, payment_out(payment))
 
-        return await self._idem.run(merchant.id, key, req_hash, work)
+        result = await self._idem.run(merchant.id, key, req_hash, work)
+        if not result.replayed:
+            await self._report(
+                "capture",
+                f"cap_{payment_id}",
+                {
+                    "authorization_request_id": payment_id,
+                    "amount": result.body["captured_amount"],
+                    "payment_id": payment_id,
+                    "merchant_id": merchant.id,
+                },
+            )
+        return result
 
     async def void(
         self, merchant: MerchantContext, key: str, req_hash: str, payment_id: str
@@ -219,7 +238,12 @@ class PaymentService:
             await s.flush()
             return ApiResult(200, payment_out(payment))
 
-        return await self._idem.run(merchant.id, key, req_hash, work)
+        result = await self._idem.run(merchant.id, key, req_hash, work)
+        if not result.replayed:
+            await self._report(
+                "void", f"void_{payment_id}", {"authorization_request_id": payment_id}
+            )
+        return result
 
     # ------------------------------------------------------------ refunds
     async def refund(
@@ -267,7 +291,30 @@ class PaymentService:
             await s.refresh(refund)
             return ApiResult(201, refund_out(refund, payment))
 
-        return await self._idem.run(merchant.id, key, req_hash, work)
+        result = await self._idem.run(merchant.id, key, req_hash, work)
+        if not result.replayed:
+            await self._report(
+                "refund",
+                f"rep_{result.body['id']}",
+                {
+                    "authorization_request_id": payment_id,
+                    "amount": result.body["amount"],
+                    "payment_id": payment_id,
+                    "merchant_id": merchant.id,
+                },
+            )
+        return result
+
+    async def _report(
+        self, kind: Literal["capture", "refund", "void"], request_id: str, body: dict[str, Any]
+    ) -> None:
+        """Tell the bank what moved, after our commit. Best effort: a lost report is not a
+        failed capture. It shows up as a real mismatch for the reconciler. The request id is
+        derived from our own ids, so a retry of the same action reuses it."""
+        try:
+            await self._acquirer.report(kind, request_id, body)
+        except (AcquirerUnavailable, AcquirerRejected) as exc:
+            log.error("acquirer_report_failed", kind=kind, request_id=request_id, error=str(exc))
 
     async def _locked(self, s: AsyncSession, merchant: MerchantContext, payment_id: str) -> Payment:
         """Load the merchant's payment with SELECT ... FOR UPDATE. Every capture, void and

@@ -15,6 +15,7 @@ import pytest
 from libs.common.db import make_session_factory
 from libs.ledger.posting import capture_legs
 from libs.ledger.store import post_transaction
+from services.payments_api.acquirer import AcquirerUnavailable
 from services.reconciler.__main__ import main
 from services.reconciler.job import run_reconciliation
 from services.reconciler.models import Report
@@ -277,8 +278,18 @@ async def test_cli_stdout_is_only_the_json_report(
     assert json.loads(capsys.readouterr().out)["result"] == "pass"
 
 
-async def test_bank_never_told_about_a_capture_is_reported(world: World) -> None:
-    """The gap a real settlement file exposes: money moved here, the bank was not told."""
-    pid = await world.merchant.captured_payment(50_000)
-    report = await reconcile(world, csv=await world.settlement_csv(report=False))
+async def test_a_lost_report_to_the_bank_is_reported(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Payments core tells the bank after its own commit, best effort. If that call is lost,
+    money moved here but not there, and only the reconciler can notice."""
+
+    async def lost(*_: object) -> None:
+        raise AcquirerUnavailable("connection reset")
+
+    healthy = await world.merchant.captured_payment(20_000)
+    monkeypatch.setattr(world.acquirer, "report", lost)
+    pid = await world.merchant.captured_payment(50_000)  # still succeeds for the merchant
+    report = await reconcile(world)
     assert kinds(report, pid) == {"settlement_wrong_amount", "settlement_state_mismatch"}
+    assert kinds(report, healthy) == set()
