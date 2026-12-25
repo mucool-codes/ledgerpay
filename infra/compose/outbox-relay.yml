@@ -1,3 +1,17 @@
-# outbox-relay service block. Owned by the thread that builds this service; the shared
-# anchors (x-app) live in infra/docker-compose.yml. Empty until then.
-services: {}
+# outbox-relay: polls payments.outbox and publishes to Kafka (payments.events.v1).
+# Included files cannot see YAML anchors from the parent file, so the environment is spelled out.
+services:
+  outbox-relay:
+    build:
+      context: ../..
+    command: ["python", "-m", "services.outbox_relay"]
+    environment:
+      LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
+      LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      kafka-topics: {condition: service_completed_successfully}
+      migrate: {condition: service_completed_successfully}
+    stop_grace_period: 25s   # the relay finishes its in-flight batch within 20 s on SIGTERM
+    restart: unless-stopped
