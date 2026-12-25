@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.payments_api.acquirer import AcquirerResult, AcquirerUnavailable
+from services.payments_api.acquirer import AcquirerRejected, AcquirerResult, AcquirerUnavailable
 from services.payments_api.resilience import AcquirerCircuitOpen, CircuitBreaker, GuardedAcquirer
 
 
@@ -20,8 +20,23 @@ class Bank:
     def __init__(self) -> None:
         self.calls = 0
         self.fail = False
+        self.refuse = False
 
-    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult:
+    async def report(self, kind: str, request_id: str, body: dict[str, object]) -> None:
+        self.calls += 1
+        if self.fail:
+            raise AcquirerUnavailable("down")
+        if self.refuse:
+            raise AcquirerRejected("409")
+
+    async def authorize(
+        self,
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult:
         self.calls += 1
         if self.fail:
             raise AcquirerUnavailable("down")
@@ -117,7 +132,13 @@ async def test_only_one_probe_at_a_time() -> None:
     clock.now += 31
     gate = asyncio.Event()
 
-    async def slow(request_id: str, amount: int, currency: str) -> AcquirerResult:
+    async def slow(
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult:
         await gate.wait()
         return AcquirerResult("approved", "x")
 
@@ -128,4 +149,22 @@ async def test_only_one_probe_at_a_time() -> None:
         await g.authorize("p", 1, "INR")  # second caller is refused while the probe runs
     gate.set()
     await probe
+    assert g.breaker.state == "closed"
+
+
+async def test_reports_share_the_breaker_and_a_refusal_counts_as_an_answer() -> None:
+    g, bank, clock = make()
+    bank.fail = True
+    for _ in range(20):
+        with pytest.raises(AcquirerUnavailable):
+            await g.report("capture", "cap_p", {})
+    assert g.breaker.state == "open"
+    before = bank.calls
+    with pytest.raises(AcquirerCircuitOpen):
+        await g.report("capture", "cap_p", {})
+    assert bank.calls == before
+    clock.now += 31
+    bank.fail, bank.refuse = False, True
+    with pytest.raises(AcquirerRejected):  # the half-open probe is refused, but answered
+        await g.report("void", "void_p", {})
     assert g.breaker.state == "closed"

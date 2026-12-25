@@ -24,6 +24,13 @@ including partial captures and partial refunds.
   reuses the id and the bank is idempotent on it. An idempotent API replay does not report
   again.
 
+- **Through the circuit breaker.** Reports go through the same `GuardedAcquirer` as authorize.
+  A refusal (404, 409, 422) counts as a success for the breaker, because the bank did answer.
+
+Known limit: nothing re-sends a report after the attempts inside one call are used up. While the
+breaker is open, reports are dropped at once and logged. A lost capture report also makes
+the bank refuse the later refund report. All of these surface as reconciler mismatches.
+
 ## 3. Concepts used
 
 [Best-effort report after commit](../concepts.md#best-effort-report-after-commit),
@@ -45,13 +52,20 @@ call `_report` once their idempotent transaction has returned a fresh (not repla
 - My local Postgres had stopped between runs, which made the first full test run show many
   connection errors. Restarting it and running again showed the real result.
 
+- When the circuit breaker landed, it treated any exception other than "bank unavailable" as
+  "no result", so a refused report used as the half-open probe would not have closed the
+  breaker. A refusal now counts as an answer, with a test in `test_circuit_breaker.py`.
+
 ## 6. Check it yourself
 
 ```bash
-.venv/bin/pytest tests/unit/test_acquirer_client.py -q
+.venv/bin/pytest tests/unit/test_acquirer_client.py tests/unit/test_acquirer_contract.py -q
 TEST_DATABASE_URL=postgresql+asyncpg://user@localhost:5432/empty_db \
   .venv/bin/pytest tests/integration/payments_api/test_acquirer_reports.py -q
 ```
+
+`test_acquirer_contract.py` runs our client against the real mock acquirer app, from authorize to
+the settlement file. Expect every test to pass.
 
 ## 7. Interview questions
 
