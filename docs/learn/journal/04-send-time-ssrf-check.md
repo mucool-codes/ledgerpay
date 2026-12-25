@@ -72,6 +72,14 @@ exception that would have been live in production, and adds a CI step that keeps
   to restart it. `run_until_stopped` now exits with the error, Docker restarts the process, and
   uncommitted messages are read again. A message that can never be processed now shows up as a
   restart loop instead of silence.
+- **The seeded merchants' webhooks went nowhere.** `scripts/seed.py` registered
+  `http://merchant-server:9001` and `:9002`, but the Compose service is `test-merchant` on port
+  8091, so every local webhook failed. Nothing caught it because the CI job only checked that
+  containers were healthy. The two merchants also have different signing secrets while there was
+  one receiver, so fixing the address alone would have left merchant B failing signature checks;
+  there is now one receiver per merchant. `infra/check_compose_health.sh` now also creates and
+  captures a payment for each merchant and waits for the webhooks
+  (`scripts/check_webhook_delivery.py`). Lesson: healthy is not the same as connected.
 - **Not verified here:** no real merchant on the public internet was called, and nothing ran on AWS.
   The connection and certificate tests use real sockets and real TLS on localhost with a
   self-signed certificate. IPv6 delivery has no test.
@@ -87,6 +95,9 @@ python3 scripts/check_prod_compose.py     # needs the docker compose command, no
 Expected: the tests pass and the script prints `ok: ... is off in all ... production services`.
 Delete the `LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS` line from `infra/docker-compose.prod.yml` and run
 the script again: it names the services and exits with 1.
+
+With the stack running (`make up`), `python3 scripts/check_webhook_delivery.py` sends one payment
+per seeded merchant through the real API, Kafka and dispatcher, and prints what each received.
 
 ## 7. Interview questions
 
