@@ -15,19 +15,21 @@ is updated by every pull request, so it always lists what has actually merged.
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
 | 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
+| 04 | [Events: outbox relay, Kafka and webhooks](journal/04-events-outbox-kafka-webhooks.md) | How a payment event gets from the database to a merchant's server: relay, Kafka, signing, retries, dead letters | this PR |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | in review (not applied to AWS yet) |
 | 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | in review |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
-   Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create), 008 (reconciler: one snapshot, grace window,
-   fail closed).
+   Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
+   005 (relay ordering with SKIP LOCKED), 006 (webhook retries, ordering limit, re-send),
+   008 (reconciler: one snapshot, grace window, fail closed).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 
 ## Planned entries (not written yet)
 
-Events (stage 3), hardening (stage 4), observability (stage 5),
+Hardening (stage 4), observability (stage 5),
 proof, then
 `interview-prep.md`. Each appears in the table above only when it merges.
 
