@@ -10,6 +10,7 @@ services:
       LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
       LEDGERPAY_REDIS_URL: redis://redis:6379/0
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
+      LEDGERPAY_TRACE_EXPORT: log   # one JSON line per span; read them with scripts/show_trace.py
       LEDGERPAY_ACQUIRER_URL: http://mock-acquirer:8090
       LEDGERPAY_ADMIN_API_KEY: dev-admin-key-change-me
       # Local Compose only: the test merchant sits on a private address, which the SSRF guard

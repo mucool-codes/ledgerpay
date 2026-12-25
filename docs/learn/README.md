@@ -22,7 +22,8 @@ is updated by every pull request, so it always lists what has actually merged.
 | 05b | [Cloud: automatic stop near the $10 budget](journal/05-cloud-budget-stop.md) | Why an alarm alone does not limit spending, and how the server and database stop themselves | this PR (not applied to AWS yet) |
 | 05c | [Cloud: no development keys in production](journal/05-cloud-no-seed-in-production.md) | How the deploy would have published working API keys, why it would not have started at all, and how CI now boots the production config | this PR |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | in review |
-| 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | this PR |
+| 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | merged |
+| 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | this PR |
 | 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | in review |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
@@ -30,14 +31,14 @@ is updated by every pull request, so it always lists what has actually merged.
    Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
    005 (relay ordering with SKIP LOCKED), 006 (webhook retries, ordering limit, re-send),
    007 (Redis fails open; the breaker is per process), 008 (reconciler: one snapshot, grace
-   window, fail closed), 009 (the trace context travels in the outbox row). The threat model is
-   [`../security.md`](../security.md).
+   window, fail closed), 009 (the trace context travels in the outbox row), 010 (traces as log
+   lines, and which service measures what). The threat model is [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 
 ## Planned entries (not written yet)
 
-Observability (stage 5),
+Load tests (stage 5, second half),
 proof, then
 `interview-prep.md`. Each appears in the table above only when it merges.
 

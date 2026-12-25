@@ -13,6 +13,7 @@ from collections.abc import MutableMapping
 from typing import Any
 
 import structlog
+from opentelemetry import trace
 
 REDACTED = "[REDACTED]"
 _SECRET_FRAGMENTS = (
@@ -50,11 +51,24 @@ def redact_secrets(
     return _redact(dict(event_dict))  # type: ignore[no-any-return]
 
 
+def add_trace_id(
+    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    ctx = trace.get_current_span().get_span_context()
+    if ctx.is_valid:
+        event_dict.setdefault("trace_id", trace.format_trace_id(ctx.trace_id))
+    return event_dict
+
+
 def configure_logging(service: str, level: str = "INFO") -> None:
     logging.basicConfig(stream=sys.stdout, format="%(message)s", level=level.upper(), force=True)
+    # httpx logs every request at INFO with its full URL. A merchant may put a token in its
+    # webhook URL, so that line must not appear.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
+            add_trace_id,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.format_exc_info,

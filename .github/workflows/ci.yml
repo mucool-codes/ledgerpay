@@ -88,6 +88,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: infra/check_compose_health.sh
+      # On the same stack: one trace from API to webhook, metrics scraped, dashboard loaded.
+      - run: infra/check_observability.sh
 
   prod-stack:
     # Boots the production config with the server's own start script and takes a payment.
