@@ -44,6 +44,18 @@ one payment and 100 parallel refunds never refund more than was captured.
   Events thread. Re-send is one outbox row of type `webhook.resend`, so the API never talks to
   Kafka.
 
+### Addendum: telling the bank what moved (follow-up PR)
+
+Capture, refund and void are ledger operations on our side, but the bank's settlement file
+must show the money that really moved, or the reconciler would flag every partial capture.
+So after our transaction commits, `PaymentService._report` calls the mock acquirer
+(`POST /v1/captures`, `/v1/refunds`, `/v1/voids`). The request ids are derived from our own ids
+(`cap_<payment>`, `rep_<refund>`, `void_<payment>`), so a retry reuses them and the bank
+stays idempotent. It is best effort and never fails the merchant's request: a lost report
+is logged and shows up as a real mismatch for the reconciler. An idempotent replay does not
+report again. `authorize` now also sends `payment_id` and `merchant_id` so the settlement
+file carries them. Test: `tests/integration/payments_api/test_acquirer_reports.py`.
+
 ## 3. Concepts used
 
 [Double-entry ledger](../concepts.md#double-entry-ledger),

@@ -255,3 +255,10 @@ first, use a stable request id, and later ask the other side "what happened to r
 instead of blindly retrying.
 *Here:* `services/resolver.py`; `test_acquirer_timeout.py`.
 *Interview:* "A payment call timed out. Did the customer get charged?"
+
+### Best-effort report after commit
+Telling another system about something already committed (here: the bank, after a capture)
+happens after our transaction, never inside it, so the other system's outage cannot undo our
+work. The price: a report can be lost, so something else (the reconciler) must notice.
+*Here:* `PaymentService._report`; `test_acquirer_reports.py`.
+*Interview:* "What if the call to the other system fails after you committed?"
