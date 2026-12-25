@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://ledgerpay:ledgerpay@localhost:5432/ledgerpay"
     # Database connections per process. The total over all processes must stay below the server's
-    # max_connections; tests/unit/test_connection_budget.py does that sum for production.
+    # max_connections; tests/unit/test_workers.py does that sum for production.
     db_pool_size: int = Field(default=10, gt=0)
     redis_url: str = "redis://localhost:6379/0"
     kafka_bootstrap: str = "localhost:9092"

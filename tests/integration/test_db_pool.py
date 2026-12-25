@@ -7,10 +7,12 @@ import asyncio
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 import libs.common.db as db
 from libs.common.config import get_settings
+from services.payments_api.settings import ApiSettings
 
 pytestmark = pytest.mark.integration
 
@@ -73,4 +75,20 @@ async def test_the_pool_never_opens_more_than_its_size(migrated_url: str) -> Non
     try:
         assert len(await _use(ours, size * 3)) == size
     finally:
+        await ours.dispose()
+
+
+async def test_waiting_for_a_connection_gives_up_long_before_the_idempotency_lock_runs_out(
+    migrated_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert db.POOL_WAIT_SECONDS * 3 < ApiSettings().idempotency_lock_seconds
+    monkeypatch.setattr(db, "POOL_WAIT_SECONDS", 0.1)
+    ours = db.make_engine(migrated_url)
+    held = [await ours.connect() for _ in range(get_settings().db_pool_size)]
+    try:
+        with pytest.raises(PoolTimeout):
+            await ours.connect()
+    finally:
+        for c in held:
+            await c.close()
         await ours.dispose()

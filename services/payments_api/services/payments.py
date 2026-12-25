@@ -156,7 +156,9 @@ class PaymentService:
                     await s.flush()
                     repo.add_event(s, payment.id, None, "created", None, "api")
                     events.emit_payment_event(s, payment, EventType.PAYMENT_CREATED)
-                    await self._idem.save_marker(s, merchant.id, key, {"payment_id": payment.id})
+                    await self._idem.save_marker(
+                        s, merchant.id, key, claim, {"payment_id": payment.id}
+                    )
                     payment_id = payment.id
                 marker_saved = True
             else:
@@ -180,11 +182,11 @@ class PaymentService:
                 assert locked is not None
                 await apply_acquirer_result(s, locked, result, "api")
                 out = ApiResult(201, payment_out(locked))
-                await self._idem.complete(s, merchant.id, key, out)
+                await self._idem.complete(s, merchant.id, key, claim, out)
             return out
         except Exception:
             if not marker_saved:
-                await self._idem.release(merchant.id, key)
+                await self._idem.release(merchant.id, key, claim)
             raise  # else: leave the key locked; it expires and a retry resumes this payment
 
     # ------------------------------------------------------------ capture / void

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from libs.common.logging import get_logger
@@ -86,6 +87,15 @@ def install_error_handlers(app: FastAPI) -> None:
         return _response(
             request, exc.status_code, "invalid_request_error", code, str(exc.detail), {}
         )
+
+    @app.exception_handler(PoolTimeout)
+    async def _busy(request: Request, exc: PoolTimeout) -> JSONResponse:
+        """Every database connection stayed in use. A retry with the same key is safe."""
+        log.warning("no_free_database_connection", request_id=request_id_of(request))
+        return _response(
+            request, 503, "api_error", "service_busy", "Too busy. Retry shortly.",
+            {"Retry-After": "1"},
+        )  # fmt: skip
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

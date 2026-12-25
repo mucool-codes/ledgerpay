@@ -1,0 +1,39 @@
+# ADR 015: The idempotency lock is a fencing token, and a full server says so early
+
+Status: accepted (Proof thread). Extends ADR 004.
+
+## Context
+
+An idempotency key is locked for 30 seconds. After that, a retry may take it over, because the
+first owner has probably crashed (ADR 004). The retry storm (journal 09b) showed the case that was
+missed: the owner was alive, but had waited more than 30 seconds for a database connection. Then
+both did the work under one key. For a create that meant two payments. For a partial refund it
+would have meant refunding twice.
+
+## Options considered
+
+1. **A longer lock.** Makes it rarer, not impossible, and a client waits longer after a real crash.
+2. **Hold a database lock for the whole request.** It would be held during the call to the bank, which
+   ADR 004 rules out.
+3. **A fencing token.** Every claim gets a new value, and an owner may only write while its value is
+   still the current one.
+
+## Decision
+
+Option 3. The token is the existing `locked_until` value: every claim sets a new one, so no
+migration is needed. Saving the resume marker, completing the key and releasing it all require
+`locked_until` to equal the token.
+
+- The marker and the completion are written in the same transaction as the money change. If the token
+  is old, that whole transaction rolls back and the client gets 409 `idempotency_in_progress`.
+- Releasing with an old token does nothing, so a late failure cannot free the new owner's key.
+
+Also: a request now waits at most 5 seconds for a database connection, and then gets 503 `service_busy`
+with `Retry-After`. Before, it waited 30 seconds, as long as the lock, and then got a 500.
+
+## Consequences
+
+- A slow owner may do its work for nothing. It is never applied twice.
+- Correctness no longer depends on how long a request takes. The 5-second limit only makes lost locks
+  rare.
+- Clients must treat 503 like 409: wait, then repeat with the same key.

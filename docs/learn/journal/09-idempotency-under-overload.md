@@ -1,0 +1,74 @@
+# 09b. A bug the retry storm found: two payments for one idempotency key
+
+Thread: Proof. The storm itself is in journal 09 (the next pull request), with the result files from
+before and after this fix. Decision: [ADR 015](../../adr/015-idempotency-lock-as-a-fencing-token.md).
+
+## 1. What was built
+
+A fix for the most important promise of this project. Under heavy overload, one idempotency key could
+create two payments. Now a request that has lost its lock cannot save anything. The API also says
+"too busy, try again" after 5 seconds, where it used to wait 30 seconds and fail.
+
+## 2. Why it was designed this way
+
+- **The lock on a key has a time limit**, so that a crashed request does not block its key forever.
+  But "the time is up" does not prove that the owner is dead. It may only be slow.
+- **So the owner has to prove that it still owns the key when it writes**, not only when it starts. The
+  proof is the lock's own end time. A takeover changes that time, so the old owner's value no
+  longer matches.
+- **The check is inside the money transaction.** If it fails, everything in that transaction is undone.
+- **A longer lock was rejected.** It would hide the bug until a worse day.
+
+## 3. Concepts used
+
+[Fencing token](../concepts.md#fencing-token),
+[Lease](../concepts.md#lease-claim-with-an-expiry),
+[Connection pool](../concepts.md#connection-pool).
+
+## 4. Code walkthrough
+
+1. `services/payments_api/repositories/idempotency.py`: `try_insert` and `take_over` return the new
+   `locked_until`. `save_marker`, `complete` and `release` only touch the row if it still has that value.
+2. `services/payments_api/services/idempotency.py`: `Claim.token` carries it. `save_marker` and `complete`
+   raise 409 when the row has another owner, which rolls the caller's transaction back.
+3. `services/payments_api/services/payments.py`, `create`: passes its claim to each step.
+4. `libs/common/db.py`, `POOL_WAIT_SECONDS`, and `services/payments_api/errors.py`, `_busy`: a full pool
+   becomes a 503 with `Retry-After`.
+
+## 5. What went wrong and how it was fixed
+
+- **How it showed up.** 10,000 clients sent 1,000 payments, ten copies of each. Afterwards there were
+  1,078 payments. The extra 78 were authorized but never captured. No money moved twice, because the
+  capture of the second payment was refused: its key already belonged to the first. But the customer's
+  bank would have held the money twice.
+- **Why the other tests missed it.** The test with 1,000 identical requests finishes in seconds, so no lock
+  ever runs out. The crash test really does kill the owner. Nobody had tested an owner that is *slow*.
+- **How it can happen, step by step** (the first new test replays this). Request A claims the key and waits for a connection. After 30 seconds
+  its lock ends. Request B, a retry, takes the key over, finds no payment yet, and creates one. Then A
+  gets its connection and creates another. I did not trace each of the 78 payments, so some may have
+  come from the deleted key described next.
+- **Reading the code with that in mind showed two more.** A late partial refund would have been posted
+  twice. And a late request that failed deleted the key, even though another request owned it by then,
+  so a third request could start from nothing.
+- **Tests first.** Three tests hold the first request back right after its claim. All three failed on the
+  old code: two payments, two refunds, and a deleted key. They pass now.
+
+## 6. Check it yourself
+
+```bash
+.venv/bin/pytest tests/integration/payments_api/test_idempotency.py -k "slow or lost"   # 3 passed
+.venv/bin/pytest tests/integration/test_db_pool.py tests/unit/test_errors.py            # 5 passed
+```
+
+## 7. Interview questions
+
+1. **What is the danger of a lock that expires?** The owner may still be running when someone else gets
+   the lock, so two owners write. You need a check at the moment of writing.
+2. **What is a fencing token?** A value that changes each time the lock changes hands. A write with an old
+   value is refused.
+3. **Why not simply use a longer lock?** Any fixed time can be exceeded: a slow disk, a long pause, an
+   overloaded pool. The token is right however long it takes.
+4. **How did you find this bug?** By load testing for correctness and not only for speed. After the
+   storm I counted payments per key, and the count was wrong.
+5. **Why answer 503 quickly rather than wait?** A request that waits too long is work nobody is waiting for
+   any more, and it holds a place in the queue. A quick 503 lets the client back off.
