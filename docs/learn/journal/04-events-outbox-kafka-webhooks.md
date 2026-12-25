@@ -1,8 +1,8 @@
 # 04. Events: outbox relay, Kafka and signed webhooks
 
 Thread: Events (wave 1, spec stage 3). Read [`../concepts.md`](../concepts.md) alongside, and
-[ADR 004](../../adr/004-outbox-relay-ordering-with-skip-locked.md) and
-[ADR 005](../../adr/005-webhook-retry-design.md).
+[ADR 005](../../adr/005-outbox-relay-ordering-with-skip-locked.md) and
+[ADR 006](../../adr/006-webhook-retry-design.md).
 
 ## 1. What was built
 
@@ -25,10 +25,10 @@ merchant's delivery log.
   not wait for each other) and for order per payment. Together they break: a relay skips a
   locked first event and takes the second. Fix: a row is eligible only when no earlier row of
   the same payment is still unpublished. Cost: one event per payment per batch. Rejected: a
-  single relay, an advisory lock per payment. See ADR 004.
+  single relay, an advisory lock per payment. See ADR 005.
 - **Retry on a Kafka topic with an in-memory delay queue**, not sleeping in the consumer, so
   a 6-hour wait does not block a 10-second one. Offsets are committed only up to the lowest
-  unfinished message. See ADR 005.
+  unfinished message. See ADR 006.
 - **Crash-safe order of steps:** POST, publish the next retry (or dead letter), record the
   attempt, commit the offset. Any crash repeats work; none loses it.
 - **Idempotent consumer:** the delivery log doubles as the "already handled" memory, with
@@ -38,7 +38,7 @@ merchant's delivery log.
   fails and waits for a retry, event 2 is still delivered, so a merchant can see them
   swapped. Each event carries `occurred_at` so the merchant can sort. Holding event 2 back
   would need the payment id in the delivery log (a schema change) and would let one dead URL
-  stall a payment's whole stream. Recorded in ADR 005.
+  stall a payment's whole stream. Recorded in ADR 006.
 - **Re-send** goes through the outbox too (agreed with the payments core thread): the API
   inserts a `webhook.resend` row and the dispatcher makes one fresh attempt. The API never
   touches Kafka.
@@ -111,7 +111,7 @@ def verify(secret: str, body: bytes, header: str, tolerance: int = 300) -> bool:
   can each be right and wrong together; write the test that combines them.
 - **My own test assumed one call publishes a whole payment.** With the fix a batch takes one
   event per payment, so a test expecting three events from one call failed. The test now
-  drains the relay in a loop. The behaviour is in ADR 004.
+  drains the relay in a loop. The behaviour is in ADR 005.
 - **The dead-letter test looked for the wrong field.** Dead-letter messages wrap the event
   (`{"event": {...}}`), so reading `event_id` at the top raised `KeyError`. Fixed in the test
   helper, not by changing the message shape.

@@ -1,4 +1,4 @@
-# ADR 005: Webhook delivery: retry topic, recording order, ordering limits, re-send
+# ADR 006: Webhook delivery: retry topic, recording order, ordering limits, re-send
 
 Status: accepted (Events thread)
 

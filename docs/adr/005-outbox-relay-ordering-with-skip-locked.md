@@ -1,4 +1,4 @@
-# ADR 004: Relay ordering: `SKIP LOCKED` plus "no earlier unpublished row"
+# ADR 005: Relay ordering: `SKIP LOCKED` plus "no earlier unpublished row"
 
 Status: accepted (Events thread)
 
@@ -35,7 +35,7 @@ it is really published. Only the Kafka key (payment id) and the `seq` order matt
   fix is to let one relay take a payment's whole run of rows, not to drop the filter.
 - Different payments still flow through different relays in parallel.
 - A crash after publishing but before commit re-publishes the batch. Duplicates are
-  expected; consumers de-duplicate on `event_id` (ADR 005).
+  expected; consumers de-duplicate on `event_id` (ADR 006).
 - A row that fails schema validation is logged and left unpublished (it also blocks that
   payment's later events). A silent drop of a money event would be worse. An alert on
   "oldest unpublished row age" (observability thread) will surface it.

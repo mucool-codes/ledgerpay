@@ -305,6 +305,6 @@ order.
 Lock the rows you read and silently skip rows another transaction has locked, so several
 workers can share one queue table without waiting for each other.
 *Here:* `SELECT_BATCH` in `services/outbox_relay/relay.py`, plus a `NOT EXISTS` filter that
-keeps per-payment order (ADR 004).
+keeps per-payment order (ADR 005).
 *Interview:* "How do you build a job queue in Postgres?"
 
