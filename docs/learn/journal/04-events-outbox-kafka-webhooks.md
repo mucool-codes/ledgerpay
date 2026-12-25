@@ -34,7 +34,7 @@ merchant's delivery log.
 - **Idempotent consumer:** the delivery log doubles as the "already handled" memory, with
   `UNIQUE (event_id, attempt)` as the last guard. Merchants can also de-duplicate on the
   `Ledgerpay-Event-Id` header.
-- **Known limit, stated plainly:** order per payment holds when nothing fails. If event 1
+- **Known limit, stated plainly (also for merchants in [`../../webhooks.md`](../../webhooks.md)):** order per payment holds when nothing fails. If event 1
   fails and waits for a retry, event 2 is still delivered, so a merchant can see them
   swapped. Each event carries `occurred_at` so the merchant can sort. Holding event 2 back
   would need the payment id in the delivery log (a schema change) and would let one dead URL
@@ -86,7 +86,10 @@ Follow one event from the database to the merchant.
 7. Tests: `tests/unit/test_webhook_dispatcher.py` (signing, schedule, delay queue, encoding),
    `tests/integration/test_outbox_relay.py` (real Postgres, in-memory Kafka),
    `tests/integration/test_webhook_delivery.py` (real Postgres, fake merchant),
-   `tests/integration/test_events_kafka.py` (real Postgres and real Kafka, end to end).
+   `tests/integration/test_events_kafka.py` (real Postgres and real Kafka, end to end),
+   `tests/integration/payments_api/test_webhook_pipeline.py` (events written by the real
+   payments API, carried by the relay and dispatcher code, including a re-send through
+   `POST /v1/webhook_deliveries/{id}/retry`; Kafka replaced by a list).
 
 Receiver snippet for the README (the proof thread will copy it):
 

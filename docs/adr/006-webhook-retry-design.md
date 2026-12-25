@@ -34,7 +34,7 @@ merchant can see event 2 before event 1. Every event carries `occurred_at`, and 
 can order by it. Rejected for now: holding later events behind a failing one (needs the
 payment id in the delivery log, which is a schema change, and one dead merchant URL would
 then stall that payment's whole stream until the dead-letter step). This limit is also stated
-in the journal.
+in the journal and, for merchants, in `docs/webhooks.md`.
 
 **5. Re-send** (agreed with the payments core thread). The API inserts an outbox row with
 `event_type = "webhook.resend"` and payload `{"event_id", "requested_at"}`. The relay
