@@ -67,6 +67,11 @@ two events below it, each with `outbox publish`, then `webhook deliver`, then `m
   `HTTP Request: POST http://.../webhook`: the httpx library logs every full URL by itself, past
   our redaction. A merchant's URL can contain a token. `configure_logging` now silences it, and a
   test covers it. Lesson: read the real output of a running service, not only your own log calls.
+- **CI failed a test that passed locally.** To save time I had run the test files in separate
+  groups. In CI they share one process, and OpenTelemetry's set-up is global to a process, so an
+  older test ran with tracing on for the first time. It expected the relay to pass the trace
+  string on unchanged, but the relay now adds its own span, which changes the span id and keeps
+  the trace id. The test now checks the trace id, which is what matters.
 - **I damaged two files while combining branches.** A search-and-replace meant to clean up merge
   markers matched too much and cut `relay.py` and `deliver.py` short. The linter caught it at
   once, and I restored both from git and applied the changes again.
