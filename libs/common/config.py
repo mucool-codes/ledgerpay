@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     # Largest single payment: Rs 10,00,000 = 100,000,000 paise.
     max_payment_paise: int = Field(default=100_000_000, gt=0)
     log_level: str = "INFO"
+    # SSRF guard exception: allow webhook URLs on private addresses. Local Compose only, because
+    # the test merchant sits on a private address. Never true in the deployed environment.
+    allow_private_webhook_urls: bool = False
 
 
 @lru_cache

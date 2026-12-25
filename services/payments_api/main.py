@@ -16,6 +16,8 @@ from services.payments_api.acquirer import HttpAcquirer
 from services.payments_api.bootstrap import ensure_platform
 from services.payments_api.container import Container, build_container
 from services.payments_api.errors import install_error_handlers
+from services.payments_api.redis_client import make_redis
+from services.payments_api.resilience import CircuitBreaker
 from services.payments_api.routes import health, merchants, payments, webhooks
 from services.payments_api.services import resolver
 from services.payments_api.settings import ApiSettings
@@ -23,8 +25,13 @@ from services.payments_api.settings import ApiSettings
 log = get_logger("payments_api")
 
 
-def create_app(container: Container, *, bootstrap: bool = False) -> FastAPI:
-    """Build the app around a ready container. Tests pass their own container."""
+def create_app(
+    container: Container, *, bootstrap: bool = False, own_resources: bool = False
+) -> FastAPI:
+    """Build the app around a ready container. Tests pass their own container.
+
+    ``own_resources=True`` (the real process) means shutdown also closes the Redis client, the
+    acquirer's HTTP client and the database pool. Tests share those, so they leave it off."""
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -43,10 +50,15 @@ def create_app(container: Container, *, bootstrap: bool = False) -> FastAPI:
         try:
             yield
         finally:
+            # uvicorn has already stopped accepting connections and waited for in-flight
+            # requests (--timeout-graceful-shutdown) by the time this runs.
+            log.info("shutting_down")
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            if own_resources:
+                await _close_resources(container)
 
     app = FastAPI(title="Ledgerpay", version="0.1.0", lifespan=lifespan)
     app.state.container = container
@@ -68,6 +80,15 @@ def create_app(container: Container, *, bootstrap: bool = False) -> FastAPI:
     return app
 
 
+async def _close_resources(container: Container) -> None:
+    close = getattr(container.acquirer, "aclose", None)
+    if close is not None:
+        await close()
+    if container.redis is not None:
+        await container.redis.aclose()
+    await container.engine.dispose()
+
+
 def create_default_app() -> FastAPI:
     settings = ApiSettings()
     configure_logging("payments-api", settings.log_level)
@@ -76,7 +97,14 @@ def create_default_app() -> FastAPI:
     acquirer = HttpAcquirer(
         settings.acquirer_url, settings.acquirer_timeout_seconds, settings.acquirer_attempts
     )
-    return create_app(build_container(settings, engine, factory, acquirer), bootstrap=True)
+    redis = make_redis(settings.redis_url, settings.redis_timeout_seconds)
+    breaker = CircuitBreaker(
+        window=settings.breaker_window,
+        failure_ratio=settings.breaker_failure_ratio,
+        open_seconds=settings.breaker_open_seconds,
+    )
+    container = build_container(settings, engine, factory, acquirer, redis=redis, breaker=breaker)
+    return create_app(container, bootstrap=True, own_resources=True)
 
 
 def openapi_schema() -> dict[str, Any]:

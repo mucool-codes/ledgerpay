@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from services.payments_api.authcache import AuthCache, CachedKey
 from services.payments_api.errors import ApiError
 
 
@@ -19,6 +20,9 @@ class MerchantContext:
     name: str
     mode: str
     key_id: str
+    # Per-merchant rate-limit override; None means "use the platform default".
+    rate_limit_rps: int | None = None
+    rate_limit_burst: int | None = None
 
 
 def hash_key(secret: str) -> str:
@@ -43,25 +47,46 @@ def bearer_token(authorization: str | None) -> str:
 
 
 async def authenticate_merchant(
-    factory: async_sessionmaker[AsyncSession], authorization: str | None
+    factory: async_sessionmaker[AsyncSession],
+    authorization: str | None,
+    cache: AuthCache | None = None,
 ) -> MerchantContext:
     token = bearer_token(authorization)
+    key_hash = hash_key(token)
+    entry = await cache.get(key_hash) if cache is not None else None
+    if entry is None:
+        entry = await _load_key(factory, key_hash)
+        if entry is None:
+            raise ApiError(401, "authentication_error", "invalid_api_key", "Invalid API key.")
+        if cache is not None:
+            await cache.put(key_hash, entry)
+    if entry.merchant_status != "active":
+        raise ApiError(403, "permission_error", "merchant_suspended", "This merchant is suspended.")
+    return MerchantContext(
+        id=entry.merchant_id,
+        name=entry.merchant_name,
+        mode=entry.mode,
+        key_id=entry.key_id,
+        rate_limit_rps=entry.rate_limit_rps,
+        rate_limit_burst=entry.rate_limit_burst,
+    )
+
+
+async def _load_key(factory: async_sessionmaker[AsyncSession], key_hash: str) -> CachedKey | None:
+    """The key's row from PostgreSQL, or None if unknown or revoked."""
     async with factory() as s:
         row = (
             await s.execute(
                 text(
-                    "SELECT m.id, m.name, k.mode, k.id, m.status, k.revoked_at IS NOT NULL"
-                    " FROM payments.api_keys k JOIN payments.merchants m ON m.id = k.merchant_id"
-                    " WHERE k.key_hash = :h"
+                    "SELECT m.id, m.name, m.status, k.id, k.mode, m.rate_limit_rps,"
+                    " m.rate_limit_burst FROM payments.api_keys k"
+                    " JOIN payments.merchants m ON m.id = k.merchant_id"
+                    " WHERE k.key_hash = :h AND k.revoked_at IS NULL"
                 ),
-                {"h": hash_key(token)},
+                {"h": key_hash},
             )
         ).first()
-    if row is None or row[5]:
-        raise ApiError(401, "authentication_error", "invalid_api_key", "Invalid API key.")
-    if row[4] != "active":
-        raise ApiError(403, "permission_error", "merchant_suspended", "This merchant is suspended.")
-    return MerchantContext(id=row[0], name=row[1], mode=row[2], key_id=row[3])
+    return None if row is None else CachedKey(*row)
 
 
 def require_admin(authorization: str | None, admin_key: str) -> None:

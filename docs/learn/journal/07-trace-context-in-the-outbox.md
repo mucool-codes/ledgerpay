@@ -50,10 +50,8 @@ tracing library.
 - Nothing failed, but one thing was nearly missed: the envelope on Kafka and the body sent to
   a merchant are the same object. Adding a field to the envelope would have silently added it
   to every signed webhook. The exclusion in `_post` and its test exist because of that.
-- **Not verified here:** this machine has no Docker or Kafka, so the real-Kafka tests
-  (`test_events_kafka.py`) were not run locally; they are covered by CI. Unit and integration
-  tests that need only PostgreSQL 16 (a local install) passed: 99 unit tests and 89
-  integration tests, with the Kafka file deselected.
+- The first local run had no Kafka broker. Before merging, the whole suite was run again with
+  a real Kafka 3.8.0 (the version in Compose), Redis and PostgreSQL 16, all installed locally.
 
 ## 6. Check it yourself
 
@@ -70,3 +68,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://... .venv/bin/pytest tests/integration/te
 2. **Why not just put it in the event payload?** The payload is the merchant-facing contract;
    internal plumbing does not belong in a signed, versioned body.
 3. **What happens to old rows?** They have `NULL`, and downstream code starts a new trace.
+4. **Does the trace break when a webhook is retried hours later?** No. The retry message wraps
+   the whole envelope, `traceparent` included, so every attempt knows the original trace.
+5. **Is this migration safe on a busy table?** Yes. Adding a nullable column with no default only
+   changes the catalogue in PostgreSQL; no rows are rewritten. It does need a brief exclusive
+   lock, so it can queue behind a long transaction.
