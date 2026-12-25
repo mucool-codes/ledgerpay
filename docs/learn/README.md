@@ -1,0 +1,26 @@
+# Learning log: how to learn Ledgerpay
+
+Written for someone who did not watch the project being built. Read in this order. This file
+is updated by every pull request, so it always lists what has actually merged.
+
+## Reading order
+
+1. [`concepts.md`](concepts.md): skim the headings first, so the words are familiar.
+2. Journal entries, oldest first (each is one merged pull request):
+
+| # | Entry | What it explains | Status |
+| --- | --- | --- | --- |
+| 01 | [Foundation: schema and ledger guards](journal/01-foundation-schema-and-guards.md) | The repo layout, every table, and the database rules that make bad money impossible to store | merged with the Foundation PR |
+
+3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
+
+## Planned entries (not written yet)
+
+Payments core (stages 1-2), mock acquirer and test merchant, events (stage 3), cloud
+(stage 7), hardening (stage 4), observability (stage 5), reconciler (stage 6), proof, then
+`interview-prep.md`. Each appears in the table above only when it merges.
+
+## How an entry is laid out
+
+What was built; why it was designed that way; concepts used; code walkthrough; what went
+wrong and how it was fixed; check it yourself; five interview questions.
