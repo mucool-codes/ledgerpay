@@ -61,4 +61,9 @@ docker compose --env-file .env -f infra/docker-compose.yml down -v   # clean up
 
 ## Findings from the first real run
 
-(pending the first CI run of this PR)
+The first CI run passed: Postgres, Redis, Kafka, the mock acquirer and the test merchant all
+reported `healthy`, and topic creation, migration and seed exited 0. So the Foundation compose
+files had no bug that stopped them booting. The check did show that Prometheus and Grafana
+had **no health check** (state `running/no-healthcheck`), meaning the job could not tell a
+working one from a broken one. This PR adds `wget` health checks for both
+(`/-/healthy` and `/api/health`).
