@@ -1,0 +1,198 @@
+"""Mock acquirer: a fake bank with controllable failures.
+
+Contract (agreed with the payments-core thread):
+
+* ``POST /v1/authorize``  header ``X-Acquirer-Request-Id``, body ``{amount, currency}``
+  (optional ``payment_id``, ``merchant_id`` for the settlement file, optional ``simulate``
+  to force an outcome in tests). Idempotent on the request id.
+  Answers 200 ``{request_id, status: approved|declined|pending, acquirer_ref, reason}``.
+* ``GET /v1/authorizations/{request_id}``  same body for the current result; 404 if never seen.
+* ``GET /v1/settlement``  the settlement CSV (approved authorizations), with injected faults.
+* ``/admin/*``  test controls: config, reset, settlement injection. No auth: internal only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import random
+import time
+from typing import Annotated, Any, Literal
+
+from fastapi import FastAPI, Header, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+
+from libs.common.logging import configure_logging, get_logger
+
+from .config import OUTCOMES, AcquirerConfig, config_from_env
+from .store import DECLINE_REASONS, Injection, Store, request_hash
+
+log = get_logger("mock_acquirer")
+
+
+class AuthorizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: StrictInt = Field(gt=0)
+    currency: Literal["INR"]
+    payment_id: str | None = None
+    merchant_id: str | None = None
+    simulate: str | None = None  # test hook: force one of OUTCOMES for a new request id
+
+
+class InjectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["missing", "wrong_amount", "duplicate"]
+    request_id: str
+    delta: StrictInt = 0
+
+
+class SettleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str
+    amount: StrictInt = Field(ge=0)
+
+
+def create_app(config: AcquirerConfig | None = None) -> FastAPI:
+    configure_logging("mock-acquirer")
+    app = FastAPI(title="Ledgerpay mock acquirer")
+    state: dict[str, Any] = {"config": config or config_from_env()}
+    state["rng"] = random.Random(state["config"].seed)  # noqa: S311 - not security related
+    store = Store()
+    create_lock = asyncio.Lock()
+    app.state.store = store
+
+    def pick_outcome(forced: str | None) -> str:
+        cfg: AcquirerConfig = state["config"]
+        if forced:
+            if forced not in OUTCOMES:
+                raise HTTPException(422, f"simulate must be one of {', '.join(OUTCOMES)}")
+            return forced
+        roll = state["rng"].random()
+        edge = 0.0
+        for name, p in [
+            ("error", cfg.p_error),
+            ("timeout_lost", cfg.p_timeout_lost),
+            ("timeout_approved", cfg.p_timeout_approved),
+            ("slow", cfg.p_slow),
+            ("decline", cfg.p_decline),
+        ]:
+            edge += p
+            if roll < edge:
+                return name
+        return "approve"
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/v1/authorize")
+    async def authorize(
+        body: AuthorizeRequest,
+        x_acquirer_request_id: Annotated[str | None, Header()] = None,
+    ) -> dict[str, str | None]:
+        rid = x_acquirer_request_id
+        if not rid or len(rid) > 255:
+            raise HTTPException(400, "X-Acquirer-Request-Id header is required (max 255 chars)")
+        cfg: AcquirerConfig = state["config"]
+        delay = 0.0
+        async with create_lock:
+            existing = store.records.get(rid)
+            if existing:
+                if existing.request_hash != request_hash(body.amount, body.currency):
+                    raise HTTPException(422, "request id reused with a different request")
+                log.info("authorize_replayed", request_id=rid)
+                return existing.view()
+            outcome = pick_outcome(body.simulate)
+            store.calls.append((rid, outcome))
+            if outcome == "error":
+                raise HTTPException(503, "acquirer unavailable")
+            if outcome == "timeout_lost":
+                # The request "never reached the bank": nothing is stored, so a lookup says 404.
+                pass
+            else:
+                if outcome == "timeout_approved":
+                    delay = cfg.timeout_delay_s
+                elif outcome == "slow":
+                    delay = cfg.slow_delay_s
+                declined = outcome == "decline"
+                store.make_record(
+                    rid,
+                    body.amount,
+                    body.currency,
+                    approved=not declined,
+                    reason=state["rng"].choice(DECLINE_REASONS) if declined else None,
+                    ready_at=time.monotonic() + delay,
+                    payment_id=body.payment_id,
+                    merchant_id=body.merchant_id,
+                )
+        log.info("authorize", request_id=rid, outcome=outcome)
+        if outcome == "timeout_lost":
+            await asyncio.sleep(cfg.timeout_delay_s)
+            raise HTTPException(504, "acquirer timed out")
+        if outcome == "timeout_approved":
+            # The bank DID approve, but the answer is stuck. Sleep, then give a 504 so a
+            # client that waited this long still sees a timeout, not a surprise success.
+            await asyncio.sleep(delay)
+            raise HTTPException(504, "acquirer timed out")
+        if outcome == "slow":
+            await asyncio.sleep(delay)
+        return store.records[rid].view()
+
+    @app.get("/v1/authorizations/{request_id}")
+    async def lookup(request_id: str) -> dict[str, str | None]:
+        rec = store.records.get(request_id)
+        if rec is None:
+            raise HTTPException(404, "unknown request id")
+        return rec.view()
+
+    @app.get("/v1/settlement")
+    async def settlement() -> Response:
+        return Response(store.settlement_csv(), media_type="text/csv")
+
+    @app.get("/admin/config")
+    async def get_config() -> AcquirerConfig:
+        cfg: AcquirerConfig = state["config"]
+        return cfg
+
+    @app.put("/admin/config")
+    async def set_config(new: AcquirerConfig) -> AcquirerConfig:
+        state["config"] = new
+        state["rng"] = random.Random(new.seed)  # noqa: S311
+        return new
+
+    @app.post("/admin/reset")
+    async def reset() -> dict[str, str]:
+        store.reset()
+        state["config"] = AcquirerConfig()
+        state["rng"] = random.Random(None)  # noqa: S311
+        return {"status": "reset"}
+
+    @app.post("/admin/settlement/inject")
+    async def inject(req: InjectRequest) -> dict[str, int]:
+        store.injections.append(Injection(req.kind, req.request_id, req.delta))
+        return {"injections": len(store.injections)}
+
+    @app.delete("/admin/settlement/inject")
+    async def clear_injections() -> dict[str, int]:
+        store.injections.clear()
+        return {"injections": 0}
+
+    @app.post("/admin/settlement/settle")
+    async def settle(req: SettleRequest) -> dict[str, int]:
+        """Say the bank settled a different amount than it authorized (e.g. partial capture)."""
+        rec = store.records.get(req.request_id)
+        if rec is None:
+            raise HTTPException(404, "unknown request id")
+        rec.settled_amount = req.amount
+        return {"settled_amount": req.amount}
+
+    @app.get("/admin/calls")
+    async def calls() -> list[dict[str, str]]:
+        return [{"request_id": r, "outcome": o} for r, o in store.calls]
+
+    return app
+
+
+app = create_app()

@@ -8,6 +8,7 @@ include:
   - compose/outbox-relay.yml
   - compose/webhook-dispatcher.yml
   - compose/mock-acquirer.yml
+  - compose/test-merchant.yml
   - compose/reconciler.yml
 
 x-app: &app

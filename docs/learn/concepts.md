@@ -85,3 +85,53 @@ A 26-character ID made of a millisecond timestamp plus randomness, so IDs sort b
 time. Ledgerpay prefixes it with the kind: `pay_`, `mer_`, `ref_`.
 *Here:* `libs/common/ids.py`; the database checks the prefix with `CHECK (id LIKE 'pay\_%')`.
 *Interview:* "UUID vs auto-increment vs ULID?"
+
+## Mock acquirer and test merchant
+
+### Acquirer (and the mock one)
+The acquirer is the bank or card network that actually approves a card payment. A payment
+gateway talks to it; it does not replace it. Ledgerpay never touches real money, so
+`services/mock_acquirer` plays this role and can be told to approve, decline, go slow or
+disappear.
+*Here:* `services/mock_acquirer/app.py`; contract in `services/mock_acquirer/README.md`.
+*Interview:* "What is the difference between a gateway, an acquirer and an issuer?"
+
+### Failure injection
+Making a dependency fail on purpose, in a controlled and repeatable way, so the failure
+handling code is tested instead of hoped for. Here a request can be forced to decline, hang,
+be lost, or error, by probability with a seed or by name (`simulate`).
+*Here:* `services/mock_acquirer/config.py`, `/admin/config`, test `test_probabilities_are_seeded_and_reproducible`.
+*Interview:* "How do you test a timeout path without waiting for a real outage?"
+
+### Idempotent request id (toward the acquirer)
+The gateway sends the same `X-Acquirer-Request-Id` on every retry of one authorization. The
+bank remembers the first answer and returns it again, so a retry can never charge twice.
+*Here:* `authorize` in `services/mock_acquirer/app.py`; test `test_concurrent_same_id_creates_one_authorization`.
+*Interview:* "Why is retrying a payment call dangerous, and how do you make it safe?"
+
+### Late result lookup (timeout is not failure)
+When a call times out you do not know whether the bank acted. The safe move is to ask again
+by request id. The mock models both cases: `timeout_approved` (the bank did approve; lookup
+shows `pending` then `approved`) and `timeout_lost` (nothing happened; lookup is 404).
+*Here:* `GET /v1/authorizations/{request_id}`; tests `test_timeout_approved_hangs_then_lookup_shows_late_approval` and `test_timeout_lost_leaves_no_record`.
+*Interview:* "A payment call times out. What do you do?"
+
+### Settlement file
+A file the bank sends after the fact listing what it actually settled. The reconciler later
+compares it with the ledger. The mock produces one and can corrupt it on request (missing,
+wrong amount, duplicate row) so the reconciler can be shown to catch each.
+*Here:* `Store.settlement_csv` in `services/mock_acquirer/store.py`, `/admin/settlement/inject`.
+*Interview:* "What is reconciliation and what does it catch that tests do not?"
+
+### Webhook signature (HMAC-SHA256) and replay window
+The sender computes a keyed hash of `"<timestamp>.<raw body>"` and sends it in a header. The
+receiver recomputes it with the shared secret and compares in constant time, and refuses
+timestamps older than 5 minutes so a captured request cannot be replayed later.
+*Here:* `tests/merchant_server/signing.py`; tests in `tests/unit/test_signing.py`.
+*Interview:* "How does a merchant know a webhook really came from you?"
+
+### Idempotent consumer (exactly once in effect)
+Delivery is at least once, so a consumer must tolerate duplicates. The test merchant records
+each `event_id` and applies it once, acknowledging repeats without repeating the effect.
+*Here:* `webhook` in `tests/merchant_server/app.py`; test `test_duplicate_event_is_acknowledged_but_applied_once`.
+*Interview:* "Kafka is at-least-once. How do you avoid double effects?"

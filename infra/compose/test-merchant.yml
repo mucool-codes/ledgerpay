@@ -1,0 +1,15 @@
+# Test merchant: a pretend merchant's webhook receiver (tests/merchant_server).
+# Register http://test-merchant:8091/webhook as a merchant's webhook_url in local runs.
+services:
+  test-merchant:
+    build:
+      context: ../..
+    command: ["python", "-m", "tests.merchant_server"]
+    ports: ["8091:8091"]
+    environment:
+      MERCHANT_WEBHOOK_SECRET: whsec_dev_a   # the seed merchant A's secret
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8091/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
