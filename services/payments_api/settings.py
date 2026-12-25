@@ -18,6 +18,13 @@ class ApiSettings(Settings):
     resolver_enabled: bool = True
     resolver_interval_seconds: float = 5.0
     resolver_min_age_seconds: float = 20.0
+    # Background job that sends the bank any capture, refund or void it has not heard about.
+    # First retry after this long, doubling up to the maximum. Keep the first one longer than
+    # acquirer_timeout_seconds * acquirer_attempts, so a call still in flight is not repeated.
+    reports_enabled: bool = True
+    report_interval_seconds: float = 5.0
+    report_first_retry_seconds: float = 15.0
+    report_max_retry_seconds: float = 60.0
     # Rate limit when a merchant has no override of its own: tokens per second and bucket size.
     rate_limit_rps: int = 100
     rate_limit_burst: int = 200

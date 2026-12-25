@@ -52,7 +52,12 @@ async def test_no_secret_reaches_the_logs(
     logging.getLogger().setLevel(logging.DEBUG)
     redis: Redis = make_redis(redis_url, 5.0)
     await redis.flushdb()
-    settings = ApiSettings(admin_api_key=ADMIN_KEY, secrets_key=SECRETS_KEY, resolver_enabled=False)
+    settings = ApiSettings(
+        admin_api_key=ADMIN_KEY,
+        secrets_key=SECRETS_KEY,
+        resolver_enabled=False,
+        reports_enabled=False,
+    )
     factory = make_session_factory(api_engine)
     await ensure_platform(factory)
     container = build_container(

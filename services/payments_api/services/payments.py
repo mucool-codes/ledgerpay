@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -15,7 +15,6 @@ from libs.ledger.posting import capture_legs, refund_legs
 from services.payments_api import state_machine as sm
 from services.payments_api.acquirer import (
     Acquirer,
-    AcquirerRejected,
     AcquirerResult,
     AcquirerUnavailable,
 )
@@ -25,6 +24,7 @@ from services.payments_api.models import Payment, Refund
 from services.payments_api.repositories import payments as repo
 from services.payments_api.services import events
 from services.payments_api.services.idempotency import ApiResult, Idempotency
+from services.payments_api.services.reports import ReportSender
 
 log = get_logger("payments_api.payments")
 
@@ -117,11 +117,13 @@ class PaymentService:
         idem: Idempotency,
         acquirer: Acquirer,
         max_amount: int,
+        reports: ReportSender,
     ) -> None:
         self._factory = factory
         self._idem = idem
         self._acquirer = acquirer
         self._max_amount = max_amount
+        self._reports = reports
 
     # ------------------------------------------------------------ create
     async def create(
@@ -211,21 +213,13 @@ class PaymentService:
                 legs=capture_legs(take),
             )
             events.emit_payment_event(s, payment, EventType.PAYMENT_CAPTURED)
+            await self._reports.enqueue(s, f"cap_{payment.id}", "capture", payment.id, take)
             await s.flush()
             return ApiResult(200, payment_out(payment))
 
         result = await self._idem.run(merchant.id, key, req_hash, work)
         if not result.replayed:
-            await self._report(
-                "capture",
-                f"cap_{payment_id}",
-                {
-                    "authorization_request_id": payment_id,
-                    "amount": result.body["captured_amount"],
-                    "payment_id": payment_id,
-                    "merchant_id": merchant.id,
-                },
-            )
+            await self._reports.send_now(f"cap_{payment_id}")
         return result
 
     async def void(
@@ -235,14 +229,13 @@ class PaymentService:
             payment = await self._locked(s, merchant, payment_id)
             _transition(s, payment, "voided", None, "api")
             events.emit_payment_event(s, payment, EventType.PAYMENT_VOIDED)
+            await self._reports.enqueue(s, f"void_{payment.id}", "void", payment.id)
             await s.flush()
             return ApiResult(200, payment_out(payment))
 
         result = await self._idem.run(merchant.id, key, req_hash, work)
         if not result.replayed:
-            await self._report(
-                "void", f"void_{payment_id}", {"authorization_request_id": payment_id}
-            )
+            await self._reports.send_now(f"void_{payment_id}")
         return result
 
     # ------------------------------------------------------------ refunds
@@ -287,34 +280,15 @@ class PaymentService:
             )
             events.emit_refund_event(s, payment, refund, EventType.REFUND_CREATED)
             events.emit_refund_event(s, payment, refund, EventType.REFUND_SUCCEEDED)
+            await self._reports.enqueue(s, f"rep_{refund.id}", "refund", payment.id, take)
             await s.flush()
             await s.refresh(refund)
             return ApiResult(201, refund_out(refund, payment))
 
         result = await self._idem.run(merchant.id, key, req_hash, work)
         if not result.replayed:
-            await self._report(
-                "refund",
-                f"rep_{result.body['id']}",
-                {
-                    "authorization_request_id": payment_id,
-                    "amount": result.body["amount"],
-                    "payment_id": payment_id,
-                    "merchant_id": merchant.id,
-                },
-            )
+            await self._reports.send_now(f"rep_{result.body['id']}")
         return result
-
-    async def _report(
-        self, kind: Literal["capture", "refund", "void"], request_id: str, body: dict[str, Any]
-    ) -> None:
-        """Tell the bank what moved, after our commit. Best effort: a lost report is not a
-        failed capture. It shows up as a real mismatch for the reconciler. The request id is
-        derived from our own ids, so a retry of the same action reuses it."""
-        try:
-            await self._acquirer.report(kind, request_id, body)
-        except (AcquirerUnavailable, AcquirerRejected) as exc:
-            log.error("acquirer_report_failed", kind=kind, request_id=request_id, error=str(exc))
 
     async def _locked(self, s: AsyncSession, merchant: MerchantContext, payment_id: str) -> Payment:
         """Load the merchant's payment with SELECT ... FOR UPDATE. Every capture, void and

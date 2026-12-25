@@ -54,6 +54,7 @@ def make_container(api_engine: AsyncEngine, acquirer: FakeAcquirer, redis: Redis
             admin_api_key=ADMIN_KEY,
             secrets_key=Fernet.generate_key().decode(),
             resolver_enabled=False,
+            reports_enabled=False,
             **settings,  # type: ignore[arg-type]
         )
         return build_container(

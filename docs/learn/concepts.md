@@ -222,8 +222,9 @@ without copying the whole definition.
 ### Best-effort report after commit
 Telling another system about something already committed (here: the bank, after a capture)
 happens after our transaction, never inside it, so the other system's outage cannot undo our
-work. The price: a report can be lost, so something else (the reconciler) must notice.
-*Here:* `PaymentService._report`; `test_acquirer_reports.py`.
+work. On its own it can lose the message. Saving the intention in the same commit, and letting
+a job send whatever is still open, turns "best effort" into "at least once".
+*Here:* `services/reports.py`, table `acquirer_reports`; `test_report_resend.py`.
 *Interview:* "What if the call to the other system fails after you committed?"
 
 ### Cursor pagination
@@ -246,6 +247,13 @@ each statement sees what was committed before it started. It allows "read, check
 races, so Ledgerpay adds row locks. SERIALIZABLE prevents more but aborts and needs retries.
 *Here:* [ADR 003](../adr/003-read-committed-plus-row-locks.md); `test_the_race_the_row_lock_prevents`.
 *Interview:* "Which isolation level did you use and why?"
+
+### Lease (claim with an expiry)
+A worker takes a job by writing "mine until 12:00:15" on it. If the worker dies, nobody has to
+clean up: the time passes and another worker may take it. The work must be safe to repeat.
+*Here:* `claim` in `repositories/reports.py` pushes `next_attempt_at` forward;
+`idempotency_keys.locked_until` is the same idea.
+*Interview:* "A worker crashed holding a job. How does the job get done?"
 
 ### Partial index
 An index that covers only the rows matching a `WHERE` condition. When a job looks for the few

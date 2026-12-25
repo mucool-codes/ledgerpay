@@ -14,6 +14,7 @@ from services.payments_api.resilience import CircuitBreaker, GuardedAcquirer
 from services.payments_api.services.idempotency import Idempotency
 from services.payments_api.services.merchants import MerchantService
 from services.payments_api.services.payments import PaymentService
+from services.payments_api.services.reports import ReportSender
 from services.payments_api.services.webhooks import WebhookService
 from services.payments_api.settings import ApiSettings
 
@@ -27,6 +28,7 @@ class Container:
     payments: PaymentService
     merchants: MerchantService
     webhooks: WebhookService
+    reports: ReportSender
     # Hardening pieces. None means "off": tests that do not need Redis or the breaker leave
     # them out, and a Redis outage at startup still lets the API serve (see main.py).
     redis: Redis | None = None
@@ -48,12 +50,15 @@ def build_container(
         acquirer = GuardedAcquirer(acquirer, breaker)
     auth_cache = AuthCache(redis, settings.auth_cache_ttl_seconds) if redis is not None else None
     idem = Idempotency(factory, settings.idempotency_lock_seconds, settings.secrets_key)
+    reports = ReportSender(
+        factory, acquirer, settings.report_first_retry_seconds, settings.report_max_retry_seconds
+    )
     return Container(
         settings=settings,
         engine=engine,
         factory=factory,
         acquirer=acquirer,
-        payments=PaymentService(factory, idem, acquirer, settings.max_payment_paise),
+        payments=PaymentService(factory, idem, acquirer, settings.max_payment_paise, reports),
         merchants=MerchantService(
             factory,
             idem,
@@ -62,6 +67,7 @@ def build_container(
             allow_private_urls=settings.allow_private_webhook_urls,
         ),
         webhooks=WebhookService(factory, idem),
+        reports=reports,
         redis=redis,
         limiter=RateLimiter(redis) if redis is not None else None,
         auth_cache=auth_cache,
