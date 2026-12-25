@@ -11,7 +11,8 @@ is updated by every pull request, so it always lists what has actually merged.
 | # | Entry | What it explains | Status |
 | --- | --- | --- | --- |
 | 01 | [Foundation: schema and ledger guards](journal/01-foundation-schema-and-guards.md) | The repo layout, every table, and the database rules that make bad money impossible to store | merged with the Foundation PR |
-| 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | in the Payments core PR |
+| 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | merged |
+| 02b | [Payments core: telling the bank what moved](journal/02-payments-core-reporting-to-the-bank.md) | Why captures, refunds and voids are reported to the acquirer after commit, and what a lost report means | in the follow-up PR |
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
 | 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
@@ -20,19 +21,21 @@ is updated by every pull request, so it always lists what has actually merged.
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | in review (not applied to AWS yet) |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | in review |
 | 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | this PR |
+| 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | in review |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
    Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
    005 (relay ordering with SKIP LOCKED), 006 (webhook retries, ordering limit, re-send),
-   007 (Redis fails open; the breaker is per process), 009 (the trace context travels in the
-   outbox row). The threat model is [`../security.md`](../security.md).
+   007 (Redis fails open; the breaker is per process), 008 (reconciler: one snapshot, grace
+   window, fail closed), 009 (the trace context travels in the outbox row). The threat model is
+   [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 
 ## Planned entries (not written yet)
 
-Observability (stage 5), reconciler (stage 6),
+Observability (stage 5),
 proof, then
 `interview-prep.md`. Each appears in the table above only when it merges.
 
