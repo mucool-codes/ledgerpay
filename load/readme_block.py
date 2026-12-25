@@ -1,4 +1,4 @@
-"""The README's results block, built only from saved files in ``docs/results``."""
+"""The README's two results blocks, built only from saved files in ``docs/results``."""
 
 from __future__ import annotations
 
@@ -129,3 +129,31 @@ def readme_block() -> str:
     )
     target = f"Target, chosen before measuring: {m['settings']['target']}."
     return "\n".join([*_headline(), "", where, "", *_speed(), "", target, ""])
+
+
+def live_block() -> str:
+    """The AWS run. The hand-written text around it says how far to trust it."""
+    load = _doc("live-load")
+    cpu = _doc("live-cpu")
+    ledger = _doc("live-reconciliation")["reconciler"]["report"]
+    rows = [
+        "| Payments/s | Create p50 / p95 / p99 in ms | Capture p50 / p95 / p99 in ms "
+        "| Errors | Target met |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for r in load["rates"]:
+        rows.append(
+            f"| {r['payments_per_second_asked']} | {_p(r['create'])} | {_p(r['capture'])} "
+            f"| {r['error_rate']:.2%} | {'yes' if r['held'] else 'no'} |"
+        )
+    server, database = (max(x["Maximum"] for x in cpu[k]) for k in ("server", "database"))
+    rows += [
+        "",
+        f"Highest processor use during the run: server {server:.0f}%, database {database:.0f}%. "
+        f"The ledger check afterwards found **{ledger['mismatch_count']} mismatches in "
+        f"{ledger['payments_checked']:,} payments**.",
+        "",
+        f"Files: {_file('live-load')}, {_file('live-cpu')}, {_file('live-reconciliation')}.",
+        "",
+    ]
+    return "\n".join(rows)

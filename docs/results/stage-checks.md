@@ -52,7 +52,7 @@ load runs are on demand and weekly.
 
 | Check | Status | Proof |
 | --- | --- | --- |
-| After a load test, zero mismatches | Proven | the `reconciler` part of every `load-*.json`, `retry-storm.json` and `chaos-kill-*.json` |
+| After a load test, zero mismatches | Proven | the `reconciler` part of every `load-*.json`, `retry-storm.json` and `chaos-kill-*.json`; on AWS, [`live-reconciliation.json`](live-reconciliation.json) (2,457 payments) |
 | Injected mismatches are each reported with the payment id | Proven | `test_injected_settlement_mismatch_names_the_payment` in `tests/integration/reconciler/test_reconciler.py` |
 
 ## Stage 7: AWS, Terraform and CI/CD
@@ -69,4 +69,4 @@ load runs are on demand and weekly.
 | --- | --- | --- |
 | Zero duplicate charges under 10,000 concurrent retried requests | Proven, after a fix | [`retry-storm.json`](retry-storm.json). The first run, [`retry-storm-before.json`](retry-storm-before.json), failed and led to ADR 015 |
 | Weekly load test posts its numbers | Built; first scheduled run is still to come | `.github/workflows/load-test.yml`, Mondays 03:30 UTC. The same jobs passed on the pull request that added them |
-| p50/p95/p99 at a stated rate on AWS | Measured at 5, 10 and 20 payments/s | [`live-load.json`](live-load.json) |
+| p50/p95/p99 at a stated rate on AWS | Measured at 5, 10 and 20 payments/s, all within the target. One run of 60 seconds each, from a laptop over the internet; the limit was not looked for | [`live-load.json`](live-load.json), [`live-cpu.json`](live-cpu.json) |

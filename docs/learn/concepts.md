@@ -548,8 +548,9 @@ it is.
 
 ### p50, p95 and p99
 Sort all request times. p50 is the middle one; 1 request in 100 is slower than p99. Averages hide the
-slow ones, and a shop that sends many requests meets p99 often.
-*Here:* every file in `docs/results/load-*.json`.
+slow ones, and a shop that sends many requests meets p99 often. In a short run p99 rests on very few
+requests: of 600, only the slowest 6. So a short run can show a high p99 by chance.
+*Here:* every file in `docs/results/load-*.json`, and `live-load.json` for a short run.
 *Interview:* "Why do we look at p99 and not the average?"
 
 ### Bottleneck
