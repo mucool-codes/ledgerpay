@@ -88,3 +88,5 @@ class OutboxRow(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # W3C trace context of the request that wrote the row; the relay continues that trace.
+    traceparent: Mapped[str | None] = mapped_column(Text)

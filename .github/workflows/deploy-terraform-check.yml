@@ -4,7 +4,7 @@ name: Terraform check
 # to AWS and needs no credentials.
 on:
   pull_request:
-    paths: ["infra/terraform/**", ".github/workflows/deploy*"]
+    paths: ["infra/terraform/**", "infra/scripts/**", ".github/workflows/deploy*"]
 
 permissions:
   contents: read
@@ -24,4 +24,4 @@ jobs:
         working-directory: infra/terraform/bootstrap
         run: terraform init -backend=false -input=false && terraform validate
       - name: Shell scripts parse
-        run: bash -n infra/scripts/deploy.sh && bash -n infra/scripts/smoke.sh
+        run: for f in infra/scripts/*.sh; do bash -n "$f"; done

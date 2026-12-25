@@ -23,26 +23,7 @@ umask 077
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${REPO%%/*}"
 
-C="docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.prod.yml"
-
-# Only services that exist in the base file are deployed, so this script keeps working while
-# other threads are still adding theirs.
-WANT="redis kafka kafka-topics payments-api outbox-relay webhook-dispatcher mock-acquirer reconciler"
-HAVE=$(docker compose -f infra/docker-compose.yml --env-file .env config --services 2>/dev/null || true)
-SERVICES=""
-for s in $WANT; do
-  if grep -qx "$s" <<<"$HAVE"; then
-    # App services defined in the base file without a command would exit at once; skip them.
-    SERVICES="$SERVICES $s"
-  fi
-done
-
-$C pull $SERVICES migrate
-$C up -d --wait redis kafka
-$C run --rm kafka-topics
-$C run --rm migrate
-$C run --rm seed
-APP_SERVICES=$(echo "$SERVICES" | tr ' ' '\n' | grep -vx -E 'redis|kafka|kafka-topics' | tr '\n' ' ')
-[ -n "$APP_SERVICES" ] && $C up -d --remove-orphans $APP_SERVICES
-$C ps
+ARGS=(--env-file .env -f infra/docker-compose.yml -f infra/docker-compose.prod.yml)
+docker pull -q "$REPO:$SHA"
+bash infra/scripts/start_stack.sh "${ARGS[@]}"
 echo "deployed $SHA"

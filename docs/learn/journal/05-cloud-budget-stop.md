@@ -13,7 +13,7 @@ database by itself, as well as sending an email.
 An email does not limit spending, and AWS's own spend limit starts at 20 USD on a paid plan, while
 this project is on the Free plan. Stopping is reversible and keeps
 the data; an automatic destroy would not. The stop is at 80% because budget data arrives hours
-late. Full reasoning: [ADR 008](../../adr/008-budget-stop-instead-of-alarm-only.md).
+late. Full reasoning: [ADR 011](../../adr/011-budget-stop-instead-of-alarm-only.md).
 
 ## 3. Concepts used
 

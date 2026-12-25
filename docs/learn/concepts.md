@@ -201,7 +201,15 @@ time; the workflow starts it with `aws ssm send-command`.
 ### Smoke test
 A tiny check, right after a deploy, that the live system answers at all: `/healthz` (process is
 up) and `/readyz` (it can reach database, Redis and Kafka). It is not a full test suite.
-*Here:* `infra/scripts/smoke.sh`, the last step of `deploy.yml`.
+*Here:* `infra/scripts/smoke.sh`, the last step of `deploy.yml`. Before it, on the server,
+`scripts/smoke_payment.py` takes one real payment and checks the public keys are rejected.
+
+### Seed data
+Rows that a script adds so a new local database is useful straight away. Ours includes API keys
+that are published in the repository, which is handy on a laptop and an open door on a server.
+*Here:* `scripts/seed.py`; `scripts/check_prod_compose.py` fails CI if production could run it.
+*Interview:* "How do you keep test data out of production?" Do not rely on a comment: turn it
+off in the production config and have CI check the config that would really run.
 
 ### Compose override file
 A second compose file layered over the first. The base file describes local development; the
@@ -284,7 +292,8 @@ lets one probe call through to decide whether to close again.
 A hostname that points at a public address when you check it and at an internal address when you
 use it. Defence: check again right before connecting, and ideally connect to the address you
 checked.
-*Here:* the send-time check described in `docs/security.md`.
+*Here:* `post_to_checked_address` in `services/webhook_dispatcher/safe_http.py` checks before each
+send and connects to the checked address.
 *Interview:* "Why is validating a URL once at registration not enough?"
 
 ### Fail open versus fail closed
@@ -364,3 +373,27 @@ workers can share one queue table without waiting for each other.
 keeps per-payment order (ADR 005).
 *Interview:* "How do you build a job queue in Postgres?"
 
+### IP pinning with SNI
+Connect to an exact IP address you already checked, while telling TLS the original hostname (SNI,
+Server Name Indication) so the certificate is still verified against that name.
+*Here:* `services/webhook_dispatcher/safe_http.py`; `tests/unit/test_webhook_safe_http.py`.
+*Interview:* "You validated the hostname. How do you make sure the connection goes to the address
+you validated?"
+
+### Merged configuration (overlays)
+Production settings are often a small file layered over the base one. Keys the overlay does not
+mention keep their base value, so a "local only" setting reaches production unless it is overridden.
+Check the merged result, not the separate files.
+*Here:* `infra/docker-compose.prod.yml`; `scripts/check_prod_compose.py`.
+*Interview:* "How do you stop a development setting from reaching production?"
+
+## Observability
+
+### Trace context propagation (traceparent)
+A *trace* is the story of one request: a tree of timed steps (*spans*) that share one trace id.
+Inside one process the id is passed along automatically; between processes it must be sent
+with the work. The W3C standard string is `traceparent: 00-<trace id>-<parent span id>-<flags>`.
+The receiver builds a child span from it, so both sides appear in one trace.
+*Here:* stored in `payments.outbox.traceparent`, copied into the Kafka envelope by the relay,
+and never sent to merchants. ADR 009.
+*Interview:* "How do you trace through a message queue?"

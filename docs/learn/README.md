@@ -15,17 +15,20 @@ is updated by every pull request, so it always lists what has actually merged.
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
 | 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
-| 04 | [Events: outbox relay, Kafka and webhooks](journal/04-events-outbox-kafka-webhooks.md) | How a payment event gets from the database to a merchant's server: relay, Kafka, signing, retries, dead letters | this PR |
+| 04 | [Events: outbox relay, Kafka and webhooks](journal/04-events-outbox-kafka-webhooks.md) | How a payment event gets from the database to a merchant's server: relay, Kafka, signing, retries, dead letters | merged |
+| 04b | [Checking the webhook address at send time](journal/04-send-time-ssrf-check.md) | Why a URL checked once can still be used against us, how the dispatcher connects only to an address it checked, and a local setting that would have reached production | in review |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | merged (not applied to AWS yet) |
 | 05b | [Cloud: automatic stop near the $10 budget](journal/05-cloud-budget-stop.md) | Why an alarm alone does not limit spending, and how the server and database stop themselves | this PR (not applied to AWS yet) |
+| 05c | [Cloud: no development keys in production](journal/05-cloud-no-seed-in-production.md) | How the deploy would have published working API keys, why it would not have started at all, and how CI now boots the production config | this PR |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | in review |
+| 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | this PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
    Postgres), 003 (isolation level and row locks), 004 (idempotency and the three-phase create),
    005 (relay ordering with SKIP LOCKED), 006 (webhook retries, ordering limit, re-send),
-   007 (Redis fails open; the breaker is per process). The threat model is
-   [`../security.md`](../security.md).
+   007 (Redis fails open; the breaker is per process), 009 (the trace context travels in the
+   outbox row). The threat model is [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 

@@ -9,6 +9,9 @@ services:
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
       # Generated into .env by `make up`; never committed.
       LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?run make up, which creates .env}
+      # Local Compose only: the test merchant sits on a private address, which the SSRF guard
+      # refuses by default. The production overlay must turn this off again.
+      LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS: "true"
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}

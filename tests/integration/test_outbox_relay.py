@@ -169,3 +169,26 @@ async def _wait_until_published(engine: AsyncEngine, count: int, patience: float
         if asyncio.get_running_loop().time() > deadline:
             raise AssertionError("relay did not publish everything in time")
         await asyncio.sleep(0.05)
+
+
+async def test_relay_copies_the_trace_context_from_the_row_to_the_message(engine, sessions) -> None:  # type: ignore[no-untyped-def]
+    tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    expected = await _seed(engine, 1)
+    (pid,) = expected
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE payments.outbox SET traceparent = :tp WHERE aggregate_id = :p"),
+            {"tp": tp, "p": pid},
+        )
+
+    class Capture:
+        def __init__(self) -> None:
+            self.docs: list[dict[str, object]] = []
+
+        async def publish_batch(self, topic: str, messages: list[tuple[bytes, bytes]]) -> None:
+            self.docs += [json.loads(v) for _, v in messages]
+
+    cap = Capture()
+    while await relay_once(sessions, cap, batch_size=100):
+        pass
+    assert cap.docs and all(d["traceparent"] == tp for d in cap.docs)

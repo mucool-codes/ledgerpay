@@ -14,6 +14,10 @@ x-prod: &prod
     LEDGERPAY_DATABASE_URL: ${LEDGERPAY_DATABASE_URL:?from SSM}
     LEDGERPAY_ADMIN_API_KEY: ${LEDGERPAY_ADMIN_API_KEY:?from SSM}
     LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?from SSM}
+    # The base files turn this on for the local test merchant, and Compose merges environment
+    # maps, so it must be turned off here or the SSRF guard is disabled in production.
+    # scripts/check_prod_compose.py (a CI step) fails if any service ends up with it on.
+    LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS: "false"
   logging:
     driver: awslogs
     options:
@@ -25,22 +29,50 @@ services:
   postgres:
     profiles: ["local-only"]   # RDS replaces it; never started here
 
+  # The seed creates merchants whose API keys are published in this repository, so it must never
+  # touch this database. It is off by default, and even an explicit `run seed` only prints this.
+  # scripts/check_prod_compose.py (a CI step) fails if any of that stops being true.
+  seed:
+    profiles: ["local-only"]
+    build: !reset null
+    image: ${LEDGERPAY_IMAGE:?set by infra/scripts/deploy.sh}
+    depends_on: !reset []
+    command: !override ["python", "-c", "raise SystemExit('refusing: development merchants must not exist in production')"]
+  test-merchant:
+    profiles: ["local-only"]
+  test-merchant-b:
+    profiles: ["local-only"]
+
   # One-shot jobs: no restart, and no wait for the (disabled) local Postgres.
   migrate:
     <<: *prod
     restart: "no"
     depends_on: !reset []
-  seed:
-    <<: *prod
-    restart: "no"
 
+  # The base files make these wait for the local Postgres, migrate and seed jobs. Here the
+  # database is RDS and infra/scripts/start_stack.sh runs the migrations first.
   payments-api:
     <<: *prod
     ports: !override ["80:8000"]
-  outbox-relay: *prod
-  webhook-dispatcher: *prod
-  mock-acquirer: *prod
-  reconciler: *prod
+    depends_on: !override
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      mock-acquirer: {condition: service_healthy}
+  outbox-relay:
+    <<: *prod
+    depends_on: !override
+      kafka: {condition: service_healthy}
+  webhook-dispatcher:
+    <<: *prod
+    depends_on: !override
+      kafka: {condition: service_healthy}
+  mock-acquirer:
+    <<: *prod
+    ports: !reset []   # its /admin/config endpoint is only for the other containers
+  reconciler:
+    <<: *prod
+    depends_on: !override
+      mock-acquirer: {condition: service_healthy}
 
   kafka:
     restart: unless-stopped

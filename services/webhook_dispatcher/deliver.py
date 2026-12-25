@@ -13,6 +13,7 @@ A message whose attempt already has a row is skipped, so redelivery by Kafka is 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import time
@@ -28,10 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from libs.common.crypto import decrypt_secret
 from libs.common.ids import new_id
 from libs.common.logging import bind_context, get_logger
+from libs.common.netguard import check_webhook_url
 from libs.events import topics
 from libs.events.schemas import EventEnvelope, EventType
 from services.webhook_dispatcher.backoff import DEFAULT_DELAYS, MAX_ATTEMPTS, delay_after
 from services.webhook_dispatcher.messages import DeadLetter, RetryMessage
+from services.webhook_dispatcher.safe_http import UrlCheck, post_to_checked_address
 from services.webhook_dispatcher.signing import SIGNATURE_HEADER, sign
 
 log = get_logger("webhook_dispatcher")
@@ -66,6 +69,7 @@ class Deliverer:
         rng: random.Random | None = None,
         retry_topic: str = topics.WEBHOOKS_RETRY,
         dlq_topic: str = topics.WEBHOOKS_DLQ,
+        check_url: UrlCheck = check_webhook_url,
     ) -> None:
         self.sessions = sessions
         self.http = http
@@ -78,6 +82,7 @@ class Deliverer:
         self.rng = rng
         self.retry_topic = retry_topic
         self.dlq_topic = dlq_topic
+        self.check_url = check_url
 
     # ------------------------------------------------------------------ entry points
     async def handle_payment_event(self, raw: bytes) -> None:
@@ -143,7 +148,8 @@ class Deliverer:
         log.warning("event_dead_lettered", merchant_id=merchant_id, attempts=attempt)
 
     async def _post(self, url: str, secret: str, event: EventEnvelope, attempt: int) -> Attempt:
-        body = event.model_dump_json().encode()
+        # traceparent is internal plumbing; the merchant's signed body never carries it.
+        body = event.model_dump_json(exclude={"traceparent"}).encode()
         timestamp = int(self.clock().timestamp())
         headers = {
             "Content-Type": "application/json",
@@ -154,9 +160,20 @@ class Deliverer:
         started = time.monotonic()
         code: int | None
         try:
-            resp = await self.http.post(url, content=body, headers=headers, timeout=self.timeout)
+            # One limit for the whole attempt: DNS, connect, TLS, request and response.
+            async with asyncio.timeout(self.timeout):
+                resp = await post_to_checked_address(
+                    self.http,
+                    self.check_url,
+                    url,
+                    content=body,
+                    headers=headers,
+                    timeout=self.timeout,
+                )
             code = resp.status_code
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as exc:
+            # ValueError covers UnsafeWebhookUrl and hostnames that cannot be encoded: no request
+            # was made, and it counts as a failed attempt like any other.
             code = None
             log.info("webhook_attempt_error", attempt=attempt, error=type(exc).__name__)
         latency = int((time.monotonic() - started) * 1000)

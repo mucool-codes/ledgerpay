@@ -24,18 +24,22 @@ PLATFORM_ACCOUNTS = [
     ("rounding", "credit"),
 ]
 
+# (id, name, API key, webhook secret, webhook URL). The hosts and secrets must match the
+# services in infra/compose/test-merchant.yml; infra/check_compose_health.sh proves they do.
 MERCHANTS = [
     (
         "mer_SEED0000000000000000000001",
         "Test Merchant A",
         "lp_test_dev_merchant_a_key",
         "whsec_dev_a",
+        "http://test-merchant:8091/webhook",
     ),
     (
         "mer_SEED0000000000000000000002",
         "Test Merchant B",
         "lp_test_dev_merchant_b_key",
         "whsec_dev_b",
+        "http://test-merchant-b:8091/webhook",
     ),
 ]
 
@@ -55,17 +59,21 @@ async def seed(url: str, secrets_key: str) -> None:
                 ),
                 {"id": f"acc_PLATFORM_{kind.upper()}", "t": kind, "s": side},
             )
-        for n, (mid, name, api_key, secret) in enumerate(MERCHANTS, start=1):
+        for n, (mid, name, api_key, secret, webhook_url) in enumerate(MERCHANTS, start=1):
             stored_secret = encrypt_secret(secret, secrets_key) if secrets_key else None
             await conn.execute(
                 text(
                     "INSERT INTO payments.merchants (id, name, webhook_url, webhook_secret_encrypted)"
-                    " VALUES (:id, :n, :u, :s) ON CONFLICT DO NOTHING"
+                    " VALUES (:id, :n, :u, :s) ON CONFLICT (id) DO UPDATE"
+                    # Repair databases seeded when these URLs named a host that never existed,
+                    # but leave a URL that someone changed on purpose alone.
+                    " SET webhook_url = EXCLUDED.webhook_url"
+                    " WHERE merchants.webhook_url LIKE 'http://merchant-server:%'"
                 ),
                 {
                     "id": mid,
                     "n": name,
-                    "u": f"http://merchant-server:900{n}/webhook",
+                    "u": webhook_url,
                     "s": stored_secret,
                 },
             )

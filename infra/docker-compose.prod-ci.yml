@@ -1,0 +1,15 @@
+# CI only, on top of the production files: stands in for the two AWS services the production
+# overlay needs. A throwaway Postgres container plays RDS; plain Docker logs replace CloudWatch.
+x-local-logs: &local-logs
+  logging: !override {driver: json-file}
+
+services:
+  postgres:
+    profiles: !reset []
+    ports: !reset []
+  migrate: *local-logs
+  payments-api: *local-logs
+  outbox-relay: *local-logs
+  webhook-dispatcher: *local-logs
+  mock-acquirer: *local-logs
+  reconciler: *local-logs

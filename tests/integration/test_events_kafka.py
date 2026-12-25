@@ -29,7 +29,12 @@ from services.outbox_relay.relay import run_relay
 from services.webhook_dispatcher.deliver import Deliverer
 from services.webhook_dispatcher.runner import KafkaProducer, run_main_consumer, run_retry_consumer
 from services.webhook_dispatcher.signing import SIGNATURE_HEADER, verify
-from tests.integration.events_support import LIFECYCLE, insert_outbox, make_webhook_merchant
+from tests.integration.events_support import (
+    LIFECYCLE,
+    approve_any_url,
+    insert_outbox,
+    make_webhook_merchant,
+)
 
 BOOTSTRAP = os.environ.get("TEST_KAFKA_BOOTSTRAP")
 pytestmark = [
@@ -138,6 +143,7 @@ class Stack:
             retry_topic=self.t.retry,
             dlq_topic=self.t.dlq,
             rng=random.Random(3),  # noqa: S311
+            check_url=approve_any_url,
         )
         stop = asyncio.Event()
         self.stops["dispatcher"] = stop
