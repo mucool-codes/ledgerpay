@@ -19,7 +19,8 @@ must be destroyable and rebuildable in minutes.
 
 ## Decision
 
-- One `t3.medium` (4 GiB RAM, x86_64) host running Docker Compose: the five services, Kafka
+- One `c7i-flex.large` (4 GiB RAM, x86_64; first `t3.medium`, see
+  [ADR 013](013-server-type-without-cpu-credits.md)) host running Docker Compose: the five services, Kafka
   (KRaft, heap capped at 512 MB), Redis, and optionally Prometheus and Grafana.
 - `db.t4g.micro` RDS PostgreSQL 16, single AZ, in private subnets that have no route to the
   internet. Only the app host's security group can reach port 5432.

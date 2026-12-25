@@ -155,6 +155,14 @@ the forecast passes 100%. Credits are left out of the total, or they would hide 
 *Interview:* "How do you stop a cloud bill running away?" Alerts, automatic stop actions set
 below the limit, small instances, and destroying what is idle.
 
+### CPU credits (burstable servers)
+Cheap server types such as `t3` give you a small share of a CPU, plus credits for the time you
+use less. Busy periods spend credits. When they run out, you either pay extra or slow down.
+*Here:* avoided for the app server by using `c7i-flex.large` (`infra/terraform/variables.tf`,
+ADR 013). The small RDS database still works this way.
+*Interview:* "Why was your cheap server slow, or its bill higher than its price?" Check its CPU
+credits first.
+
 ### Elastic IP
 A fixed public address you rent from AWS. A normal public IP changes whenever the instance
 restarts; an Elastic IP keeps the smoke-test URL stable. AWS charges per hour for any public
