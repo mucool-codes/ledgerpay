@@ -46,11 +46,21 @@ def add_event(
 
 
 def add_outbox(
-    session: AsyncSession, aggregate_id: str, event_type: str, payload: dict[str, Any]
+    session: AsyncSession,
+    aggregate_id: str,
+    event_type: str,
+    payload: dict[str, Any],
+    traceparent: str | None = None,
 ) -> str:
     event_id = new_id("event")
     session.add(
-        OutboxRow(id=event_id, aggregate_id=aggregate_id, event_type=event_type, payload=payload)
+        OutboxRow(
+            id=event_id,
+            aggregate_id=aggregate_id,
+            event_type=event_type,
+            payload=payload,
+            traceparent=traceparent,
+        )
     )
     return event_id
 

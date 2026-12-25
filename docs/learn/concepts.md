@@ -308,3 +308,14 @@ workers can share one queue table without waiting for each other.
 keeps per-payment order (ADR 005).
 *Interview:* "How do you build a job queue in Postgres?"
 
+## Observability
+
+### Trace context propagation (traceparent)
+A *trace* is the story of one request: a tree of timed steps (*spans*) that share one trace id.
+Inside one process the id is passed along automatically; between processes it must be sent
+with the work. The W3C standard string is `traceparent: 00-<trace id>-<parent span id>-<flags>`.
+The receiver builds a child span from it, so both sides appear in one trace.
+*Here:* stored in `payments.outbox.traceparent`, copied into the Kafka envelope by the relay,
+and never sent to merchants. ADR 009.
+*Interview:* "How do you trace through a message queue?"
+

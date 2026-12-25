@@ -122,3 +122,63 @@ def test_encode_passes_internal_resend_instruction_through() -> None:
     row = _row("webhook.resend", {"event_id": new_id("event"), "requested_at": NOW.isoformat()})
     _, value = encode_event(row)
     assert json.loads(value)["event_type"] == "webhook.resend"
+
+
+# ---------------------------------------------------------------- trace context
+
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
+
+def test_encode_carries_the_trace_context_for_known_and_internal_events() -> None:
+    pid, mid = new_id("payment"), new_id("merchant")
+    known = OutboxRow(
+        new_id("event"),
+        1,
+        pid,
+        "payment.captured",
+        payment_payload(pid, mid, "captured"),
+        NOW,
+        TRACEPARENT,
+    )
+    assert json.loads(encode_event(known)[1])["traceparent"] == TRACEPARENT
+    resend = OutboxRow(
+        new_id("event"), 2, pid, "webhook.resend", {"event_id": "evt_x"}, NOW, TRACEPARENT
+    )
+    assert json.loads(encode_event(resend)[1])["traceparent"] == TRACEPARENT
+    assert (
+        json.loads(encode_event(_row("webhook.resend", {"event_id": "evt_x"}))[1]).get(
+            "traceparent"
+        )
+        is None
+    )
+
+
+async def test_the_merchant_body_never_contains_the_trace_context() -> None:
+    """The envelope on Kafka carries traceparent; the signed body POSTed to a merchant must not."""
+    import httpx
+
+    from libs.events.schemas import EventEnvelope
+    from services.webhook_dispatcher.deliver import Deliverer
+
+    pid, mid = new_id("payment"), new_id("merchant")
+    event = EventEnvelope.model_validate(
+        {
+            "event_id": new_id("event"),
+            "event_type": "payment.captured",
+            "occurred_at": NOW.isoformat(),
+            "data": payment_payload(pid, mid, "captured"),
+            "traceparent": TRACEPARENT,
+        }
+    )
+    seen: list[bytes] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.content)
+        return httpx.Response(200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        deliverer = Deliverer(None, http, None, "unused")  # type: ignore[arg-type]
+        attempt = await deliverer._post("https://merchant.test/hook", "whsec_x", event, 1)
+    assert attempt.succeeded
+    assert b"traceparent" not in seen[0]
+    assert json.loads(seen[0])["event_id"] == event.event_id
