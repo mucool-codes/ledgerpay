@@ -41,10 +41,14 @@ resource "aws_iam_role_policy" "app" {
         Resource = aws_ecr_repository.app.arn
       },
       {
-        Sid      = "ReadOwnParameters"
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
-        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${local.ssm_prefix}/*"
+        Sid    = "ReadOwnParameters"
+        Effect = "Allow"
+        Action = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        # GetParametersByPath is checked against the path itself, the others against its contents.
+        Resource = [
+          "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${local.ssm_prefix}",
+          "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${local.ssm_prefix}/*",
+        ]
       },
       {
         Sid      = "ReadDeployBundle"

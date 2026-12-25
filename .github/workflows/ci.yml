@@ -100,6 +100,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Install the Compose version the server uses
+        run: |
+          eval "$(grep -E '^COMPOSE_(VERSION|SHA256)=' infra/terraform/user_data.sh.tftpl)"
+          plugin=~/.docker/cli-plugins/docker-compose
+          mkdir -p "$(dirname "$plugin")"
+          curl -fsSL "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64" -o "$plugin"
+          echo "$COMPOSE_SHA256  $plugin" | sha256sum -c
+          chmod +x "$plugin"
+          test "v$(docker compose version --short)" = "$COMPOSE_VERSION"
       - run: bash infra/check_prod_stack.sh
 
   gitleaks:

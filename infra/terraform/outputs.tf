@@ -8,7 +8,7 @@ output "github_deploy_role_arn" {
 }
 
 output "instance_id" {
-  description = "Set as the repository variable AWS_INSTANCE_ID"
+  description = "Needed by the live load test"
   value       = aws_instance.app.id
 }
 
@@ -17,8 +17,7 @@ output "ecr_repository" {
 }
 
 output "deploy_bucket" {
-  description = "Set as the repository variable AWS_DEPLOY_BUCKET"
-  value       = aws_s3_bucket.deploy.bucket
+  value = aws_s3_bucket.deploy.bucket
 }
 
 output "region" {

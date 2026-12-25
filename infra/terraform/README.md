@@ -22,21 +22,13 @@ terminal, through the AWS CLI's login.
 4. **Create the state bucket** (once): `make tf-bootstrap`.
 5. **Look at the plan**: `make tf-plan`. Nothing is created yet. Read the resource list.
 6. **Apply** (this is the step that costs money): `make tf-apply`, type `yes`.
-7. **Wire up GitHub** (Settings, Secrets and variables, Actions, tab *Variables*; these are not
-   secrets). Take the values from `terraform -chdir=infra/terraform output`:
-
-   | Variable | Value |
-   | --- | --- |
-   | `AWS_DEPLOY_ROLE_ARN` | `github_deploy_role_arn` |
-   | `AWS_REGION` | `region` |
-   | `AWS_INSTANCE_ID` | `instance_id` |
-   | `AWS_DEPLOY_BUCKET` | `deploy_bucket` |
-   | `AWS_API_URL` | `api_url` |
-
-   Setting `AWS_DEPLOY_ROLE_ARN` is what switches the deploy workflow on. Remove it to switch off.
+7. **Switch the deploy on in GitHub**: Settings, Secrets and variables, Actions, tab *Variables*,
+   new repository variable `AWS_DEPLOY_ROLE_ARN`. Its value is the output `github_deploy_role_arn`.
+   It is not a secret. The workflow looks everything else up in AWS. Delete the variable before
+   destroying, or every merge to `main` will try to deploy and fail.
 8. **Tear down when not demoing**: `make destroy`. The state bucket and lock table stay.
 
-The first boot installs Docker; give it a couple of minutes after `apply` before the first deploy.
+The first boot installs Docker. The deploy waits for that by itself.
 
 ## Offline checks (no AWS account needed)
 
