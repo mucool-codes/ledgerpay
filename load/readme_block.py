@@ -52,6 +52,7 @@ def _headline() -> list[str]:
         f"(docs/learn/journal/09-idempotency-under-overload.md)) | "
         f"{b['recorded']['payments_in_database']:,} payments, though only "
         f"{b['settings']['payments']:,} were asked for; "
+        f"the extra ones were authorized, not charged: "
         f"{b['duplicate_charges']} charged twice | {_file('retry-storm-before')} |"
     )
     every_trace = _doc("load-after-workers")["highest_rate_held_payments_per_second"]
@@ -123,7 +124,8 @@ def readme_block() -> str:
     where = (
         f"Measured on {m['date_utc'][:10]} on a {machine['where'].split(';')[0]} with "
         f"{machine['cpus']} vCPUs ({machine['cpu']}) and {machine['memory_gib']:g} GiB of memory. "
-        "Every service, the databases and the load generator shared that one machine."
+        "Every service, the databases and the load generator shared that one machine. The merchant "
+        "outage ran on a GitHub Actions runner."
     )
     target = f"Target, chosen before measuring: {m['settings']['target']}."
     return "\n".join([*_headline(), "", where, "", *_speed(), "", target, ""])
