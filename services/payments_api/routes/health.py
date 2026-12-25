@@ -7,9 +7,10 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, Response
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST
 from sqlalchemy import text
 
+from libs.common.telemetry.metrics import render_metrics
 from services.payments_api.deps import Cont
 
 router = APIRouter(tags=["health"])
@@ -31,7 +32,7 @@ async def healthz() -> dict[str, str]:
 
 @router.get("/metrics", response_class=Response)
 async def metrics() -> Response:
-    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+    return Response(render_metrics(), media_type=CONTENT_TYPE_LATEST)
 
 
 @router.get("/readyz")

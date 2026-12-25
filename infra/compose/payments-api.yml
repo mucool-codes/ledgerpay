@@ -11,12 +11,17 @@ services:
       LEDGERPAY_REDIS_URL: redis://redis:6379/0
       LEDGERPAY_KAFKA_BOOTSTRAP: kafka:9092
       LEDGERPAY_TRACE_EXPORT: log   # one JSON line per span; read them with scripts/show_trace.py
+      # Set these in the shell to change them for one run, for example a load test.
+      LEDGERPAY_TRACE_SAMPLE_RATIO: ${LEDGERPAY_TRACE_SAMPLE_RATIO:-1.0}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}   # uvicorn worker processes
+      PROMETHEUS_MULTIPROC_DIR: /run/metrics   # lets /metrics add up all workers
       LEDGERPAY_ACQUIRER_URL: http://mock-acquirer:8090
       LEDGERPAY_ADMIN_API_KEY: dev-admin-key-change-me
       # Local Compose only: the test merchant sits on a private address, which the SSRF guard
       # rejects by default. The deployed environment must leave this unset (false).
       LEDGERPAY_ALLOW_PRIVATE_WEBHOOK_URLS: "true"
       LEDGERPAY_SECRETS_KEY: ${LEDGERPAY_SECRETS_KEY:?run make up, which creates .env}
+    tmpfs: ["/run/metrics:mode=1777"]   # in memory, so it starts empty with the container
     depends_on:
       seed: {condition: service_completed_successfully}
     ports: ["8000:8000"]
