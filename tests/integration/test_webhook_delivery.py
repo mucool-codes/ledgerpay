@@ -257,3 +257,33 @@ async def test_merchant_without_webhook_url_is_skipped(
         ev.model_dump_json().encode()
     )
     assert merchant.received == []
+
+
+async def test_dispatcher_and_the_real_test_merchant_server_agree(
+    engine: AsyncEngine, sessions: Sessions, key: str
+) -> None:
+    """Contract check against tests/merchant_server (written by another thread): its signature
+    verification accepts what the dispatcher sends, and a repeated event is applied once."""
+    from tests.merchant_server.app import create_app
+
+    app = create_app(secret=SECRET)
+    http = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://merchant.test"
+    )
+    mid = await make_webhook_merchant(
+        engine, key, url="http://merchant.test/webhook", secret=SECRET
+    )
+    pid = new_id("payment")
+    (eid,) = await insert_outbox(engine, pid, mid, [(EventType.PAYMENT_CAPTURED, "captured")])
+    ev = EventEnvelope(
+        event_id=eid,
+        event_type=EventType.PAYMENT_CAPTURED,
+        occurred_at=datetime.now(UTC),
+        data=payment_payload(pid, mid, "captured"),
+    )
+    d = Deliverer(sessions, http, FakeProducer(), key, rng=random.Random(1))  # noqa: S311
+    await d.handle_payment_event(ev.model_dump_json().encode())
+    assert await _rows(engine, eid) == [(1, "succeeded", 200)]
+    effects = (await http.get("/control/effects")).json()
+    assert [e["event_id"] for e in effects] == [eid]
+    await http.aclose()

@@ -140,9 +140,12 @@ def verify(secret: str, body: bytes, header: str, tolerance: int = 300) -> bool:
   misbehaves, look at those first. The real back-off schedule (10 s to 6 h) is unit-tested as
   numbers, but the end-to-end tests use waits shortened to fractions of a second, so the
   spec's "merchant down for 10 minutes" check is shown here as a shortened outage; the
-  full-length version belongs to the proof thread's chaos tests. The merchant in these tests
-  is faked with httpx's `MockTransport`, which still verifies the signature; the real test
-  merchant server comes from the mock-acquirer thread.
+  full-length version belongs to the proof thread's chaos tests. Most tests fake the
+  merchant with httpx's `MockTransport` (which still verifies the signature). One test,
+  `test_dispatcher_and_the_real_test_merchant_server_agree`, sends to the real test merchant
+  app from `tests/merchant_server` (in-process, no network) and checks it accepts the
+  signature and applies the event once; the real merchant is not yet wired into the Kafka
+  end-to-end tests.
 
 ## 6. Check it yourself
 
