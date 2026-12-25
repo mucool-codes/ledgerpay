@@ -1,3 +1,19 @@
-# reconciler service block. Owned by the thread that builds this service; the shared
-# anchors (x-app) live in infra/docker-compose.yml. Empty until then.
-services: {}
+# reconciler service block. Shared anchors (x-app) live in infra/docker-compose.yml, and YAML
+# anchors do not cross files, so the environment is repeated here; paths are relative to this file.
+#
+# Starts as the nightly job (02:00 UTC). To reconcile right now, for example after a load test:
+#   docker compose --env-file .env -f infra/docker-compose.yml run --rm reconciler \
+#       python -m services.reconciler run --grace-seconds 0
+# Exit code 0 = zero mismatches, 1 = mismatches (the JSON report lists them), 2 = could not run.
+services:
+  reconciler:
+    build:
+      context: ../..
+    command: ["python", "-m", "services.reconciler", "nightly", "--at", "02:00"]
+    environment:
+      LEDGERPAY_DATABASE_URL: postgresql+asyncpg://ledgerpay:ledgerpay@postgres:5432/ledgerpay
+      LEDGERPAY_ACQUIRER_URL: http://mock-acquirer:8090
+    depends_on:
+      seed: {condition: service_completed_successfully}
+      mock-acquirer: {condition: service_healthy}
+    restart: unless-stopped
