@@ -11,11 +11,22 @@ variable "github_repo" {
 }
 
 variable "budget_limit_usd" {
-  description = "Monthly AWS Budgets alarm limit in USD. No default on purpose: Mukul chooses it."
+  description = "Monthly AWS budget in USD. Mukul chose 10."
   type        = number
+  default     = 10
   validation {
     condition     = var.budget_limit_usd > 0
     error_message = "budget_limit_usd must be positive."
+  }
+}
+
+variable "budget_stop_percent" {
+  description = "Percent of the budget at which the EC2 host and RDS are stopped automatically. Below 100 because budget data lags real spending by hours."
+  type        = number
+  default     = 80
+  validation {
+    condition     = var.budget_stop_percent > 0 && var.budget_stop_percent <= 100
+    error_message = "budget_stop_percent must be between 1 and 100."
   }
 }
 

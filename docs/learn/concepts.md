@@ -147,11 +147,13 @@ uses the same signal to order startup.
 ## Cloud (stage 7)
 
 ### Budget alarm (AWS Budgets)
-A rule that emails you when the month's AWS bill, or its forecast, passes a limit you chose.
-It warns; it does **not** stop spending. Only destroying resources stops the bill.
-*Here:* `infra/terraform/budget.tf`, alerts at 50% and 80% actual and 100% forecast.
-*Interview:* "How do you stop a cloud bill running away?" Budgets and alarms, small instance
-sizes, destroy what is idle, tagging, and no always-on managed services you do not need.
+A rule that watches the month's AWS bill. An alarm only emails you. A budget **action** can also
+do something, here stopping the server and the database. Neither is a hard cap: the data is
+hours old, and stopped machines still pay for disks and the public IP.
+*Here:* `infra/terraform/budget.tf`: email at 50% of 10 USD, automatic stop at 80%, email when
+the forecast passes 100%. Credits are left out of the total, or they would hide the spending.
+*Interview:* "How do you stop a cloud bill running away?" Alerts, automatic stop actions set
+below the limit, small instances, and destroying what is idle.
 
 ### Elastic IP
 A fixed public address you rent from AWS. A normal public IP changes whenever the instance
@@ -199,7 +201,15 @@ time; the workflow starts it with `aws ssm send-command`.
 ### Smoke test
 A tiny check, right after a deploy, that the live system answers at all: `/healthz` (process is
 up) and `/readyz` (it can reach database, Redis and Kafka). It is not a full test suite.
-*Here:* `infra/scripts/smoke.sh`, the last step of `deploy.yml`.
+*Here:* `infra/scripts/smoke.sh`, the last step of `deploy.yml`. Before it, on the server,
+`scripts/smoke_payment.py` takes one real payment and checks the public keys are rejected.
+
+### Seed data
+Rows that a script adds so a new local database is useful straight away. Ours includes API keys
+that are published in the repository, which is handy on a laptop and an open door on a server.
+*Here:* `scripts/seed.py`; `scripts/check_prod_compose.py` fails CI if production could run it.
+*Interview:* "How do you keep test data out of production?" Do not rely on a comment: turn it
+off in the production config and have CI check the config that would really run.
 
 ### Compose override file
 A second compose file layered over the first. The base file describes local development; the

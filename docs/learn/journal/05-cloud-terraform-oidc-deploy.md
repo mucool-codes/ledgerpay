@@ -66,8 +66,9 @@ Follow what happens after a merge to `main`:
 3. Upload step: a tarball of `infra/` compose files and scripts goes to the deploy bucket.
 4. `aws ssm send-command` runs `infra/scripts/deploy.sh` on the host. That script
    (`infra/scripts/deploy.sh`) downloads the bundle, writes `.env` from SSM
-   `/ledgerpay/*` (root-only file), logs in to ECR, then runs `kafka-topics`, `migrate`,
-   `seed`, then starts the app services using
+   `/ledgerpay/*` (root-only file), logs in to ECR, then hands over to
+   `infra/scripts/start_stack.sh`: topics, migrations, app services, one test payment (this
+   changed after the first version; see [05c](05-cloud-no-seed-in-production.md)), using
    `infra/docker-compose.yml` + `infra/docker-compose.prod.yml`.
 5. `infra/scripts/smoke.sh` polls `/healthz` then `/readyz` on the Elastic IP for about three
    minutes and fails the workflow if either never returns 200.
