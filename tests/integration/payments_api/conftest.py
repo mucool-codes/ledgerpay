@@ -92,6 +92,7 @@ async def container(api_engine: AsyncEngine, acquirer: FakeAcquirer) -> Containe
         admin_api_key=ADMIN_KEY,
         secrets_key=Fernet.generate_key().decode(),
         resolver_enabled=False,
+        reports_enabled=False,
         idempotency_lock_seconds=30,
     )
     factory = make_session_factory(api_engine)

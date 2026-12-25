@@ -39,22 +39,29 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        task: asyncio.Task[None] | None = None
-        sampling: list[asyncio.Task[None]] = []
+        jobs: list[asyncio.Task[None]] = []
         if bootstrap:
             await ensure_platform(container.factory)
         if container.settings.resolver_enabled:
-            task = asyncio.create_task(
-                resolver.run_forever(
-                    container.factory,
-                    container.acquirer,
-                    container.settings.resolver_interval_seconds,
-                    container.settings.resolver_min_age_seconds,
+            jobs.append(
+                asyncio.create_task(
+                    resolver.run_forever(
+                        container.factory,
+                        container.acquirer,
+                        container.settings.resolver_interval_seconds,
+                        container.settings.resolver_min_age_seconds,
+                    )
+                )
+            )
+        if container.settings.reports_enabled:
+            jobs.append(
+                asyncio.create_task(
+                    container.reports.run_forever(container.settings.report_interval_seconds)
                 )
             )
         if own_resources:
             f = container.factory
-            sampling = [
+            jobs += [
                 asyncio.create_task(samplers.every(5, lambda: samplers.sample_outbox_lag(f))),
                 asyncio.create_task(samplers.every(30, lambda: samplers.sample_payments(f))),
             ]
@@ -64,13 +71,9 @@ def create_app(
             # uvicorn has already stopped accepting connections and waited for in-flight
             # requests (--timeout-graceful-shutdown) by the time this runs.
             log.info("shutting_down")
-            if task is not None:
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
-            for t in sampling:
-                t.cancel()
-            await asyncio.gather(*sampling, return_exceptions=True)
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
             if own_resources:
                 await _close_resources(container)
                 shutdown_tracing()

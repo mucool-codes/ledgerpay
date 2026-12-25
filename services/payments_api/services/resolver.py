@@ -9,7 +9,6 @@ double authorization (the bank is idempotent on that id).
 from __future__ import annotations
 
 import asyncio
-import contextlib
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -71,9 +70,7 @@ async def run_forever(
     while True:
         try:
             await resolve_once(factory, acquirer, min_age)
-        except asyncio.CancelledError:
-            raise
         except Exception as exc:
             log.error("resolver_pass_failed", error=type(exc).__name__)
-        with contextlib.suppress(asyncio.CancelledError):
-            await asyncio.sleep(interval)
+        # Never catch CancelledError here: swallowing it once made shutdown hang.
+        await asyncio.sleep(interval)

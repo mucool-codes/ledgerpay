@@ -27,9 +27,10 @@ including partial captures and partial refunds.
 - **Through the circuit breaker.** Reports go through the same `GuardedAcquirer` as authorize.
   A refusal (404, 409, 422) counts as a success for the breaker, because the bank did answer.
 
-Known limit: nothing re-sends a report after the attempts inside one call are used up. While the
-breaker is open, reports are dropped at once and logged. A lost capture report also makes
-the bank refuse the later refund report. All of these surface as reconciler mismatches.
+The limit this version had: nothing re-sent a report once the attempts inside one call were used
+up, so an outage left a lasting mismatch. Entry
+[02d](02-payments-core-resending-reports.md) removes that limit, and replaces `_report` below
+with `ReportSender`.
 
 ## 3. Concepts used
 
