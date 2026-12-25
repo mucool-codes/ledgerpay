@@ -1,7 +1,8 @@
 """Integration fixtures: a real PostgreSQL 16, migrated with Alembic.
 
 Set TEST_DATABASE_URL (postgresql+asyncpg://...) to use an existing empty database;
-otherwise Testcontainers starts postgres:16 (needs Docker).
+otherwise Testcontainers starts postgres:16 (needs Docker). Likewise TEST_REDIS_URL
+(redis://host:port/0) for Redis; otherwise Testcontainers starts redis:7.
 """
 
 from __future__ import annotations
@@ -29,6 +30,18 @@ def database_url() -> Iterator[str]:
 
     with PostgresContainer("postgres:16", driver="asyncpg") as pg:
         yield pg.get_connection_url()
+
+
+@pytest.fixture(scope="session")
+def redis_url() -> Iterator[str]:
+    url = os.environ.get("TEST_REDIS_URL")
+    if url:
+        yield url
+        return
+    from testcontainers.redis import RedisContainer
+
+    with RedisContainer("redis:7") as r:
+        yield f"redis://{r.get_container_host_ip()}:{r.get_exposed_port(6379)}/0"
 
 
 def _alembic(url: str) -> Config:

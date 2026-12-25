@@ -6,9 +6,12 @@ from typing import Annotated
 
 from fastapi import Depends, Header, Request
 
+from libs.common.logging import get_logger
 from services.payments_api import auth
 from services.payments_api.container import Container
 from services.payments_api.errors import ApiError
+
+log = get_logger("payments_api.deps")
 
 
 def get_container(request: Request) -> Container:
@@ -22,7 +25,44 @@ Cont = Annotated[Container, Depends(get_container)]
 async def current_merchant(
     c: Cont, authorization: Annotated[str | None, Header()] = None
 ) -> auth.MerchantContext:
-    return await auth.authenticate_merchant(c.factory, authorization)
+    merchant = await auth.authenticate_merchant(c.factory, authorization, c.auth_cache)
+    await enforce_rate_limit(c, merchant)
+    return merchant
+
+
+async def enforce_rate_limit(c: Container, merchant: auth.MerchantContext) -> None:
+    """Take one token from the key's bucket, or raise 429. Fails open if Redis is down."""
+    if c.limiter is None:
+        return
+    s = c.settings
+    rps = merchant.rate_limit_rps or s.rate_limit_rps
+    burst = merchant.rate_limit_burst or s.rate_limit_burst
+    try:
+        decision = await c.limiter.take(merchant.key_id, rps, burst)
+    except Exception as exc:  # Redis down or slow: a limiter outage must not become an API outage
+        log.warning("rate_limiter_unavailable", error=type(exc).__name__)
+        return
+    if not decision.allowed:
+        raise ApiError(
+            429,
+            "rate_limit_error",
+            "rate_limit_exceeded",
+            f"Too many requests. Retry after {decision.retry_after_seconds}s.",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
+
+
+async def acquirer_available(c: Cont) -> None:
+    """Fail fast with 503 before creating a payment if the acquirer circuit is open."""
+    if c.breaker is not None and c.breaker.state == "open":
+        wait = max(1, c.breaker.retry_after_seconds())
+        raise ApiError(
+            503,
+            "api_error",
+            "acquirer_unavailable",
+            f"The payment network is unavailable. Retry after {wait}s.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 async def admin(c: Cont, authorization: Annotated[str | None, Header()] = None) -> None:
@@ -52,3 +92,4 @@ def idempotency_key(
 Merchant = Annotated[auth.MerchantContext, Depends(current_merchant)]
 IdemKey = Annotated[str, Depends(idempotency_key)]
 Admin = Annotated[None, Depends(admin)]
+AcquirerUp = Annotated[None, Depends(acquirer_available)]

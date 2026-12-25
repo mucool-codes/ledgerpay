@@ -254,3 +254,57 @@ first, use a stable request id, and later ask the other side "what happened to r
 instead of blindly retrying.
 *Here:* `services/resolver.py`; `test_acquirer_timeout.py`.
 *Interview:* "A payment call timed out. Did the customer get charged?"
+
+## Redis and hardening (stage 4)
+
+### Atomic Lua script (in Redis)
+Redis runs a Lua script as one uninterrupted step, so a read, a calculation and a write inside
+it cannot interleave with another client's. It is the way to do "check then update" in Redis
+safely.
+*Here:* `_BUCKET_SCRIPT` in `services/payments_api/ratelimit.py`.
+*Interview:* "How do you make a read-modify-write atomic in Redis?"
+
+### Cache-aside with explicit invalidation
+Look in the cache first; on a miss read the database and store the result with an expiry. When
+the source changes, delete the cache entry yourself instead of waiting for the expiry.
+*Here:* `AuthCache` and `revoke_api_key`; only hits are cached, and the entry is keyed by the key's hash.
+*Interview:* "What are the two hard problems in caching, and how did you handle invalidation?"
+
+### Circuit breaker
+A guard around an unreliable dependency. Closed: calls pass. After too many recent failures it
+opens and calls fail at once without touching the dependency. After a pause it half-opens and
+lets one probe call through to decide whether to close again.
+*Here:* `CircuitBreaker` in `services/payments_api/resilience.py`; `tests/unit/test_circuit_breaker.py`.
+*Interview:* "What does a circuit breaker protect, and why not just use timeouts?"
+
+### DNS rebinding
+A hostname that points at a public address when you check it and at an internal address when you
+use it. Defence: check again right before connecting, and ideally connect to the address you
+checked.
+*Here:* the send-time check described in `docs/security.md`.
+*Interview:* "Why is validating a URL once at registration not enough?"
+
+### Fail open versus fail closed
+When a protective component breaks, either let traffic through (open) or block it (closed).
+Open favours availability, closed favours safety. Write the choice down per component.
+*Here:* the limiter and cache fail open; see ADR 006.
+*Interview:* "Your rate limiter's Redis is down. Do you serve requests?"
+
+### Graceful shutdown
+On SIGTERM stop accepting new connections, let in-flight requests finish (within a time limit),
+then close pools and exit. Without it, a deploy cuts payments off mid-flight.
+*Here:* `--timeout-graceful-shutdown 25` in `infra/compose/payments-api.yml`; the lifespan in `main.py`.
+*Interview:* "How does a deploy avoid dropping in-flight requests?"
+
+### SSRF (server-side request forgery)
+Getting a server to make a request the attacker could not make themselves, typically to an
+internal address or the cloud metadata service (`169.254.169.254`), by supplying a URL the server
+will fetch. Webhook URLs are exactly that.
+*Here:* `libs/common/netguard.py`; `tests/unit/test_netguard.py`.
+*Interview:* "A merchant sets their webhook URL to 169.254.169.254. What happens?"
+
+### Token bucket
+A bucket holds up to `burst` tokens and refills at `rps` per second; each request takes one;
+none left means refuse and say when to retry. Allows bursts while holding a steady average rate.
+*Here:* `RateLimiter`; `test_limiter_is_exact_under_concurrency`.
+*Interview:* "Token bucket versus fixed window: what goes wrong with a fixed window?"
