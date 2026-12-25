@@ -27,6 +27,15 @@ x-prod: &prod
       awslogs-group: /ledgerpay/app
       tag: "{{.Name}}"
 
+# The base files check every few seconds, which is fine on a laptop but costs CPU all day on a
+# small server (each Kafka check starts a JVM). Check quickly only while a container starts.
+# Three failures, about 90 seconds, mark it unhealthy; the base files take 60 to 100.
+x-slow-checks: &slow-checks
+  interval: 30s
+  retries: 3
+  start_period: 90s
+  start_interval: 3s
+
 services:
   postgres:
     profiles: ["local-only"]   # RDS replaces it; never started here
@@ -56,6 +65,7 @@ services:
   payments-api:
     <<: *prod
     ports: !override ["80:8000"]
+    healthcheck: *slow-checks
     depends_on: !override
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
@@ -70,6 +80,7 @@ services:
       kafka: {condition: service_healthy}
   mock-acquirer:
     <<: *prod
+    healthcheck: *slow-checks
     ports: !reset []   # its /admin/config endpoint is only for the other containers
   reconciler:
     <<: *prod
@@ -78,15 +89,19 @@ services:
 
   kafka:
     restart: unless-stopped
+    healthcheck: *slow-checks
     environment:
       KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"   # keeps the 4 GiB host from swapping
     ports: !reset []
   redis:
     restart: unless-stopped
+    healthcheck: *slow-checks
     ports: !reset []
   prometheus:
     restart: unless-stopped
+    healthcheck: *slow-checks
     ports: !reset []
   grafana:
     restart: unless-stopped
+    healthcheck: *slow-checks
     ports: !reset []

@@ -36,9 +36,9 @@ variable "budget_email" {
 }
 
 variable "instance_type" {
-  description = "App host. t3.medium has 4 GiB RAM (x86_64, so GitHub's normal runners build matching images), enough for the services plus Kafka and Redis containers."
+  description = "App host: 2 vCPU, 4 GiB RAM, x86_64. Free plan eligible, and no CPU credits, which on a t3 are billed on top or throttle the server. See ADR 013 before changing it."
   type        = string
-  default     = "t3.medium"
+  default     = "c7i-flex.large"
 }
 
 variable "db_instance_class" {
