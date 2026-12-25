@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from services.payments_api.container import Container
 from services.payments_api.services.resolver import resolve_once
-from tests.integration.payments_api.conftest import FakeAcquirer, Merchant
+from tests.integration.payments_api.conftest import FakeAcquirer, Merchant, scalar
 
 pytestmark = pytest.mark.integration
 
@@ -73,3 +75,27 @@ async def test_resolver_applies_a_late_decline(
     await resolve_once(container.factory, acquirer, min_age_seconds=60)
     p = await merchant.get(pid)
     assert p["status"] == "failed" and p["history"][-1]["reason"] == "insufficient_funds"
+
+
+async def test_several_workers_resolving_at_once_decide_each_payment_once(
+    merchant: Merchant, acquirer: FakeAcquirer, container: Container, api_engine: AsyncEngine
+) -> None:
+    """Every API worker process runs its own resolver, so they do race for the same payments."""
+    acquirer.mode = "timeout"
+    pids = [(await merchant.create_payment(5_000)).json()["id"] for _ in range(10)]
+    for pid in pids:
+        await _age(api_engine, pid)
+    decided = await asyncio.gather(
+        *(resolve_once(container.factory, acquirer, min_age_seconds=60) for _ in range(4))
+    )
+    assert sum(decided) == len(pids)
+    for pid in pids:
+        moves = [h["to_status"] for h in (await merchant.get(pid))["history"]]
+        assert moves.count("authorized") == 1
+        events = await scalar(
+            api_engine,
+            "SELECT count(*) FROM payments.outbox"
+            " WHERE aggregate_id = :p AND event_type = 'payment.authorized'",
+            p=pid,
+        )
+        assert events == 1

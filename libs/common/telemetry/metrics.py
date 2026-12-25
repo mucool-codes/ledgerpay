@@ -7,7 +7,17 @@ path, and there is no merchant or payment label. Per-payment questions are for l
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Gauge, Histogram, start_http_server
+import os
+
+from prometheus_client import (
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+    start_http_server,
+)
+from prometheus_client.multiprocess import MultiProcessCollector
 
 # ---------------------------------------------------------------- API
 HTTP_REQUESTS = Counter(
@@ -24,9 +34,16 @@ RATE_LIMITED = Counter(
 )
 
 # ---------------------------------------------------------------- sampled from the database
-PAYMENTS = Gauge("ledgerpay_payments", "Payments currently in each status", ["status"])
+PAYMENTS = Gauge(
+    "ledgerpay_payments",
+    "Payments currently in each status",
+    ["status"],
+    multiprocess_mode="mostrecent",
+)
 OUTBOX_LAG = Gauge(
-    "ledgerpay_outbox_lag_seconds", "Age of the oldest unpublished outbox row (0 = none waiting)"
+    "ledgerpay_outbox_lag_seconds",
+    "Age of the oldest unpublished outbox row (0 = none waiting)",
+    multiprocess_mode="mostrecent",
 )
 
 # ---------------------------------------------------------------- relay
@@ -64,6 +81,18 @@ def observe_webhook_attempt(attempt: int, outcome: str, latency_ms: int) -> None
     # Manual re-sends continue the numbering past 7 without limit, so they share one label.
     WEBHOOK_ATTEMPTS.labels(str(attempt) if attempt <= 7 else "8+", outcome).inc()
     WEBHOOK_LATENCY.observe(latency_ms / 1000)
+
+
+def render_metrics() -> bytes:
+    """What /metrics answers. Several worker processes share one port, and each counts only its
+    own requests. With PROMETHEUS_MULTIPROC_DIR set they write their numbers to files there, and
+    whichever worker answers adds them all up. A gauge that every worker samples from the same
+    database (``mostrecent``) shows the latest sample, not a sum."""
+    if "PROMETHEUS_MULTIPROC_DIR" not in os.environ:
+        return generate_latest()
+    registry = CollectorRegistry()
+    MultiProcessCollector(registry)  # type: ignore[no-untyped-call]
+    return generate_latest(registry)
 
 
 def serve_metrics(port: int) -> None:

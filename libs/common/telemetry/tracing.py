@@ -27,10 +27,17 @@ from libs.common.logging import get_logger
 
 _W3C = TraceContextTextMapPropagator()
 _provider: TracerProvider | None = None
+_cached: tuple[object, trace.Tracer] | None = None
 
 
 def tracer() -> trace.Tracer:
-    return trace.get_tracer("ledgerpay")
+    """The project's tracer. Building one costs more than starting a span, and this is called for
+    every span, so it is kept until the provider changes (start-up, or a test's own provider)."""
+    global _cached
+    provider = trace.get_tracer_provider()
+    if _cached is None or _cached[0] is not provider:
+        _cached = (provider, provider.get_tracer("ledgerpay"))
+    return _cached[1]
 
 
 class LogSpanExporter(SpanExporter):

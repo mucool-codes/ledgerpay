@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LEDGERPAY_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://ledgerpay:ledgerpay@localhost:5432/ledgerpay"
+    # Database connections per process. The total over all processes must stay below the server's
+    # max_connections; tests/unit/test_connection_budget.py does that sum for production.
+    db_pool_size: int = Field(default=10, gt=0)
     redis_url: str = "redis://localhost:6379/0"
     kafka_bootstrap: str = "localhost:9092"
     acquirer_url: str = "http://localhost:8090"

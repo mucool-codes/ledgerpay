@@ -501,3 +501,18 @@ How many messages are in a Kafka topic that a consumer group has not finished: n
 committed offset. Steady is fine; growing means consumers cannot keep up or have stopped.
 *Here:* `ConsumerLagSampler` in `samplers.py`, run by the relay, about the dispatcher.
 *Interview:* "Consumer lag is growing. What do you check first?"
+
+## Proof (load and chaos tests)
+
+### Connection pool
+Opening a database connection is slow, so a service keeps a few open and lends them out. Too small
+and requests queue for one; too large and the database runs out. A connection can die while it
+waits, so something must notice before a request uses it.
+*Here:* `make_engine` in `libs/common/db.py`; `tests/integration/test_db_pool.py`.
+*Interview:* "How do you size a connection pool?" Processes times pool size must fit the database.
+
+### Worker process and the GIL
+Python runs one thread of Python code at a time per process (the global interpreter lock). To use
+several processor cores, run several processes. They share nothing in memory.
+*Here:* `WEB_CONCURRENCY` in `infra/compose/payments-api.yml`; ADR 014.
+*Interview:* "Your Python API uses 100% of one core on an 8-core machine. What do you do?"

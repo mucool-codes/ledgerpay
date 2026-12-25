@@ -10,6 +10,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import SpanKind
 from prometheus_client import REGISTRY
 
@@ -176,3 +177,16 @@ async def test_httpx_does_not_log_webhook_urls(capsys: pytest.CaptureFixture[str
     async with httpx.AsyncClient(transport=transport) as c:
         await c.post("https://shop.test/hook?token=hunter2")
     assert "hunter2" not in capsys.readouterr().out
+
+
+def test_the_tracer_is_kept_until_the_provider_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    fresh_spans()
+    first = tracer()
+    assert tracer() is first
+    other = TracerProvider()
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: other)
+    assert tracer() is not first
+    monkeypatch.undo()
+    spans = fresh_spans()
+    tracer().start_span("after").end()
+    assert [s.name for s in spans.get_finished_spans()] == ["after"]

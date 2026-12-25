@@ -28,6 +28,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | merged |
 | 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | this PR |
 | 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | in review |
+| 09a | [Making the API cheaper per request](journal/09-api-worker-and-pool-fixes.md) | What limited the payments API, the waste removed from every request, and what has to change before it can run as several processes | merged with its own PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
@@ -36,7 +37,8 @@ is updated by every pull request, so it always lists what has actually merged.
    007 (Redis fails open; the breaker is per process), 008 (reconciler: one snapshot, grace
    window, fail closed), 009 (the trace context travels in the outbox row), 010 (traces as log
    lines, and which service measures what), 011 (reports to the bank are queued in the
-   database), 012 (stop the servers near the budget). The threat model is [`../security.md`](../security.md).
+   database), 012 (stop the servers near the budget), 013 (a server type without CPU
+   credits), 014 (API worker processes and idle connection checks). The threat model is [`../security.md`](../security.md).
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 
