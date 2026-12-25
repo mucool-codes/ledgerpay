@@ -55,6 +55,15 @@ jobs:
       - run: docker build -t ledgerpay:ci .
       - run: LEDGERPAY_SECRETS_KEY=ci docker compose -f infra/docker-compose.yml config -q
 
+  compose-health:
+    # Foundation only checked the Compose file's syntax. This starts the real stack.
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: infra/check_compose_health.sh
+
   gitleaks:
     runs-on: ubuntu-latest
     steps:

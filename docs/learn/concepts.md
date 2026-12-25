@@ -197,3 +197,11 @@ A second compose file layered over the first. The base file describes local deve
 prod file swaps built images for ECR images, points at RDS, and sends logs to CloudWatch,
 without copying the whole definition.
 *Here:* `infra/docker-compose.prod.yml` (`!reset` and `!override` remove or replace base values).
+
+### Container health check and `--wait`
+A health check is a small command Docker runs inside a container on a timer (for example
+`pg_isready`); the container is `healthy` only while it succeeds. `docker compose up --wait`
+returns only when every service is healthy, and `depends_on: condition: service_healthy`
+uses the same signal to order startup.
+*Here:* `infra/docker-compose.yml`, `infra/check_compose_health.sh`, CI job `compose-health`.
+*Interview:* "How do you make sure service B starts only after the database is ready?"
