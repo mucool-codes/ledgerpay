@@ -1,8 +1,8 @@
 # Interview preparation
 
 Read the [learning log](README.md) first; this page only helps you say it out loud. Everything here is
-built, tested and merged. AWS is the exception: it is written and checked but **not deployed yet**, so
-do not claim it until the first deploy has been recorded in [`docs/results/`](../results/).
+built, tested and merged. It ran on AWS once, for 37 minutes on 2026-12-25, and was then deleted. Say
+that it was deployed and measured there, not that it is running there.
 
 ## Resume lines, each with its proof
 
@@ -16,7 +16,7 @@ do not claim it until the first deploy has been recorded in [`docs/results/`](..
 | Same machine: from 10 to **40 payments/s held with p99 under 250 ms** (two processes, less waste, 1% of traces recorded) | `load-before.json`, [`load-after-sampling.json`](../results/load-after-sampling.json), repeated in `load-after-sampling-repeat.json` |
 | Wrote a reconciler that compares the ledger with the bank's settlement file and names each mismatched payment | `tests/integration/reconciler/test_reconciler.py` |
 | Traced one payment from API to webhook with OpenTelemetry, with Prometheus metrics and a Grafana dashboard | [`trace-one-payment.txt`](../results/trace-one-payment.txt), `infra/grafana/` |
-| *Only after the first deploy:* deployed to AWS with Terraform and GitHub Actions, without stored keys (OIDC) | waiting for `live-load.json` |
+| Deployed to AWS with Terraform and GitHub Actions, without stored keys (OIDC), and held 20 payments/s with p99 under 250 ms on one small server, measured over the internet | [`live-load.json`](../results/live-load.json), [the deploy](https://github.com/mucool-codes/ledgerpay/actions/runs/51775723308) |
 
 Say "simulated bank" and "test machine" without being asked. It is more convincing than being caught.
 
@@ -186,8 +186,8 @@ Say "simulated bank" and "test machine" without being asked. It is more convinci
 
 24. **How does GitHub deploy to AWS without stored keys?**
     With OIDC. GitHub gives the job a signed token saying which repository and branch it is. AWS
-    checks it and gives a short-lived role. There is no long-lived key to leak. The workflow is written
-    and its configuration is checked in CI, but no deploy has run yet.
+    checks it and gives a short-lived role. There is no long-lived key to leak. The first deploy
+    used it and took about a minute and a half from merge to a passed smoke test.
 
 25. **What would you change for real production traffic?**
     Managed Kafka and Redis, several API servers behind a load balancer, and a database with a

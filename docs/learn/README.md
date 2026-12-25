@@ -25,7 +25,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | 05c | [Cloud: no development keys in production](journal/05-cloud-no-seed-in-production.md) | How the deploy would have published working API keys, why it would not have started at all, and how CI now boots the production config | merged |
 | 05d | [Cloud: a server with a predictable price](journal/05-cloud-server-without-cpu-credits.md) | How idle health checks can cost money on a cheap server, and why we changed the server type | merged (not applied to AWS yet) |
 | 05e | [Cloud: checking the deploy before paying for it](journal/05-cloud-pre-deploy-check.md) | Four faults that only a real deploy would have shown, and how reading the documentation found them first | merged |
-| 05f | [Cloud: the first live run](journal/05-cloud-live-run.md) | A sign-in that lasts a whole deploy, and shipping by merging | this PR (its merge is the first deploy) |
+| 05f | [Cloud: the first live run](journal/05-cloud-live-run.md) | Create, deploy by merging, measure and delete, in 37 minutes | this PR |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | merged |
 | 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | merged |
 | 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | merged |
@@ -51,7 +51,7 @@ is updated by every pull request, so it always lists what has actually merged.
 
 - [`interview-prep.md`](interview-prep.md): resume lines with their proof, two pitches, 25 questions.
 - [`../results/stage-checks.md`](../results/stage-checks.md): every check in the build spec and what proves it.
-  The live AWS checks are still open, because nothing has been deployed yet.
+  The AWS ones come from one live run on 2026-12-25.
 
 ## How an entry is laid out
 

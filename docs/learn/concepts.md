@@ -173,7 +173,7 @@ IPv4 address.
 A setting in the AWS config file that names a command to run whenever credentials are needed. The
 tool runs it again when the old credentials expire, so a long job doesn't stop halfway.
 *Here:* Terraform can't read an `aws login` sign-in, and exported credentials last only minutes,
-while creating a database takes longer. See `infra/terraform/README.md`.
+while creating and measuring took over half an hour. See `infra/terraform/README.md`.
 *Interview:* "How do you give a tool short-lived credentials for a long job?" Let it ask for new
 ones, instead of copying a set that will expire.
 
