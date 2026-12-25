@@ -15,6 +15,9 @@ than 5 minutes. Sample code: `services/webhook_dispatcher/signing.py` (`verify`)
 - **At least once.** An event can arrive more than once (a crash, a retry after a timeout).
   Apply it once by remembering `event_id` (also sent as the `Ledgerpay-Event-Id` header).
 - **Success** is any 2xx within 5 seconds. Anything else, or a timeout, is a failed attempt.
+- **Your URL must be reachable on the public internet.** It is checked before every attempt; a
+  host that does not resolve, or resolves to a private address, is a failed attempt. Redirects
+  are not followed, so a 3xx answer is a failure too.
 - **Retries:** 7 attempts in total, waiting about 10 s, 1 min, 5 min, 30 min, 2 h and 6 h
   between them (each wait varies by plus or minus 20%). After the 7th failure the event is
   dead-lettered. Every attempt is visible at `GET /v1/webhook_deliveries`, and a dead-lettered

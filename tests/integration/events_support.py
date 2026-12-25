@@ -74,6 +74,11 @@ async def insert_outbox(
     return ids
 
 
+async def approve_any_url(url: str) -> list[str]:
+    """Stands in for the SSRF check: test hosts such as merchant.test do not resolve."""
+    return ["203.0.113.10"]
+
+
 LIFECYCLE = [
     (EventType.PAYMENT_CREATED, "created"),
     (EventType.PAYMENT_AUTHORIZED, "authorized"),

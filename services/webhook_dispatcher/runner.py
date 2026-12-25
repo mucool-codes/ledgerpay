@@ -81,8 +81,9 @@ async def _process_partition(
             assert rec.value is not None
             await deliverer.handle_payment_event(rec.value)
         except Exception:
-            # An unparseable or failing message must not block the partition forever, but it
-            # must not vanish either: it is logged with its position for a human to inspect.
+            # Do not skip it: raising leaves the offset uncommitted and stops the process, which
+            # restarts and reads the message again. A temporary fault (database down) heals; a
+            # permanently bad message shows up as a restart loop with its position in the log.
             log.exception("event_processing_failed", topic=rec.topic, offset=rec.offset)
             raise
 
@@ -148,3 +149,22 @@ async def run_retry_consumer(
                     last_committed[(t, p)] = o
     finally:
         await consumer.stop()
+
+
+async def run_until_stopped(
+    tasks: list[asyncio.Task[None]], stop: asyncio.Event, grace_seconds: float = 20
+) -> None:
+    """Wait for ``stop``, then let in-flight work finish. If a consumer dies first, stop the
+    other one and raise, so the process exits and Docker restarts it. Waiting only for ``stop``
+    would leave a process that looks alive and delivers nothing."""
+    stopping = asyncio.create_task(stop.wait())
+    await asyncio.wait([stopping, *tasks], return_when=asyncio.FIRST_COMPLETED)
+    stop.set()
+    await stopping
+    _, pending = await asyncio.wait(tasks, timeout=grace_seconds)
+    for t in pending:
+        t.cancel()
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    for r in results:
+        if isinstance(r, Exception):
+            raise r

@@ -15,12 +15,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from libs.common.ids import new_id
+from libs.common.netguard import check_webhook_url
 from libs.events import topics
 from libs.events.schemas import EventEnvelope, EventType, parse_event
 from services.webhook_dispatcher.deliver import RESEND_EVENT_TYPE, Deliverer
 from services.webhook_dispatcher.messages import DeadLetter, RetryMessage
 from services.webhook_dispatcher.signing import SIGNATURE_HEADER, verify
 from tests.integration.events_support import (
+    approve_any_url,
     insert_outbox,
     make_webhook_merchant,
     payment_payload,
@@ -76,6 +78,7 @@ def _deliverer(
     sessions: Sessions, merchant: FakeMerchant, producer: FakeProducer, key: str, **kw: Any
 ) -> Deliverer:
     http = httpx.AsyncClient(transport=httpx.MockTransport(merchant))
+    kw.setdefault("check_url", approve_any_url)
     return Deliverer(sessions, http, producer, key, rng=random.Random(1), **kw)  # noqa: S311
 
 
@@ -241,6 +244,28 @@ async def test_resend_of_an_event_that_was_not_dead_lettered_is_ignored(
     assert len(merchant.received) == 1
 
 
+async def test_private_address_is_a_failed_attempt_with_no_request(
+    engine: AsyncEngine, sessions: Sessions, key: str
+) -> None:
+    """The URL can become unsafe after registration, so the real check runs before each send."""
+    mid = await make_webhook_merchant(
+        engine, key, url="http://169.254.169.254/latest/meta-data/", secret=SECRET
+    )
+    pid = new_id("payment")
+    ev = EventEnvelope(
+        event_id=new_id("event"),
+        event_type=EventType.PAYMENT_CREATED,
+        occurred_at=datetime.now(UTC),
+        data=payment_payload(pid, mid, "created"),
+    )
+    merchant, producer = FakeMerchant(), FakeProducer()
+    d = _deliverer(sessions, merchant, producer, key, check_url=check_webhook_url)
+    await d.handle_payment_event(ev.model_dump_json().encode())
+    assert merchant.received == []
+    assert await _rows(engine, ev.event_id) == [(1, "failed", None)]
+    assert [t for t, _, _ in producer.sent] == [topics.WEBHOOKS_RETRY]
+
+
 async def test_merchant_without_webhook_url_is_skipped(
     engine: AsyncEngine, sessions: Sessions, key: str
 ) -> None:
@@ -281,7 +306,7 @@ async def test_dispatcher_and_the_real_test_merchant_server_agree(
         occurred_at=datetime.now(UTC),
         data=payment_payload(pid, mid, "captured"),
     )
-    d = Deliverer(sessions, http, FakeProducer(), key, rng=random.Random(1))  # noqa: S311
+    d = Deliverer(sessions, http, FakeProducer(), key, check_url=approve_any_url)
     await d.handle_payment_event(ev.model_dump_json().encode())
     assert await _rows(engine, eid) == [(1, "succeeded", 200)]
     effects = (await http.get("/control/effects")).json()

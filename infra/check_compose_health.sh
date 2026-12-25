@@ -47,5 +47,11 @@ while read -r id; do
   esac
 done < <("${COMPOSE[@]}" ps -q)
 
+# Healthy containers can still be wired together wrongly, so send real payments through.
+if [ "$fail" -eq 0 ] && ! python3 scripts/check_webhook_delivery.py; then
+  echo "::error::webhooks for the seeded merchants were not delivered"
+  fail=1
+fi
+
 if [ "$fail" -ne 0 ]; then dump_logs; exit 1; fi
 echo "compose stack is healthy"
