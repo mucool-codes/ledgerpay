@@ -528,3 +528,28 @@ When a server is full, it refuses new requests at once and says when to come bac
 it has accepted can finish. Without it, overload makes a server do less useful work, not just slower work.
 *Here:* `services/payments_api/admission.py`.
 *Interview:* "Traffic is ten times what you can handle. What should the server do?"
+
+### Open-model load test
+New requests start at a fixed rate, whether or not earlier ones are finished. In a closed model a
+fixed number of users wait for each answer, so a slow server receives less load and looks better than
+it is.
+*Here:* `constant-arrival-rate` in `load/payments.js`.
+*Interview:* "Why might a load test report good latency on an overloaded server?"
+
+### p50, p95 and p99
+Sort all request times. p50 is the middle one; 1 request in 100 is slower than p99. Averages hide the
+slow ones, and a shop that sends many requests meets p99 often.
+*Here:* every file in `docs/results/load-*.json`.
+*Interview:* "Why do we look at p99 and not the average?"
+
+### Bottleneck
+The part that is full first. Speeding up anything else changes nothing. Find it by measuring what is
+busy, not by guessing. When you fix it, the next one appears.
+*Here:* `cores_in_use` in each load result; journal 09, section 5.
+*Interview:* "Your API is slow. How do you find out why?"
+
+### Chaos test
+Break a running system on purpose, then check that it recovered and that nothing was lost. It finds the
+bugs that only appear between two steps, for example after sending and before saving.
+*Here:* `tests/chaos/`.
+*Interview:* "How do you know your system survives a crash?"

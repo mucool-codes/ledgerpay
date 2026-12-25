@@ -48,8 +48,8 @@ def test_all_connection_pools_together_fit_the_production_database() -> None:
     api = Path("infra/compose/payments-api.yml").read_text()
     default = re.search(r"WEB_CONCURRENCY: \$\{WEB_CONCURRENCY:-(\d+)\}", api)
     assert default
+    # Production uses the same number: one per processor of its server.
     assert "WEB_CONCURRENCY" not in Path("infra/docker-compose.prod.yml").read_text()
     pool = Settings.model_fields["db_pool_size"].default
     other_services = 3  # relay, dispatcher, reconciler
-    for workers in (int(default[1]), 2):  # 2 = one per processor of the production server
-        assert (workers + other_services) * pool <= 80 - 20
+    assert (int(default[1]) + other_services) * pool <= 80 - 20

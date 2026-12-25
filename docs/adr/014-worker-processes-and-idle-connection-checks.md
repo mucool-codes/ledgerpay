@@ -22,7 +22,8 @@ nothing, or check only a connection that has been idle.
 
 ## Decision
 
-- Worker count comes from `WEB_CONCURRENCY`, default 1. `/metrics` adds up all workers through
+- Worker count comes from `WEB_CONCURRENCY`. The default was 1 until the load tests (journal 09)
+  showed that 2 is better; now it is 2, which is also the number of processors in production. `/metrics` adds up all workers through
   prometheus_client's multiprocess files, kept in memory.
 - The pool has a fixed size (`LEDGERPAY_DB_POOL_SIZE`, default 10 per process, no overflow).
 - A connection is checked before use only if it was idle for more than one second.

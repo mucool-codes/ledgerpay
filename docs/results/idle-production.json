@@ -1,0 +1,28 @@
+{
+  "script": "load/run.py idle",
+  "date_utc": "2026-12-25T08:21:59+00:00",
+  "commit": "dfef84cb476483c8f8df28a492fd153e6aae5ebd",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "cloud development container (virtual machine)",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memory_gib": 15.7
+  },
+  "note": "Production Compose config with no traffic. PostgreSQL runs here too; on AWS it is a separate RDS server, so leave it out when sizing the server.",
+  "settings": {
+    "seconds": 60
+  },
+  "result": {
+    "cores_in_use_total": 0.151,
+    "cores_in_use": {
+      "kafka": 0.09,
+      "mock-acquirer": 0.01,
+      "outbox-relay": 0.01,
+      "payments-api": 0.01,
+      "postgres": 0.02,
+      "webhook-dispatcher": 0.01
+    },
+    "machine_cpu_busy_percent": 4.4
+  }
+}

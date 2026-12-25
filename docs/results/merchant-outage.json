@@ -1,0 +1,86 @@
+{
+  "script": "tests/chaos/test_outage.py",
+  "date_utc": "2026-12-25T08:17:58+00:00",
+  "commit": "dfef84cb476483c8f8df28a492fd153e6aae5ebd",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "GitHub Actions ubuntu-latest runner; all services and k6 share it",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cpus": 4,
+    "memory_gib": 15.6
+  },
+  "settings": {
+    "down_seconds": 600,
+    "payments_per_second": 0.5,
+    "retry_waits_seconds": [
+      10,
+      60,
+      300,
+      1800,
+      7200,
+      21600
+    ],
+    "jitter": 0.2
+  },
+  "result": {
+    "payments": 301,
+    "events": 1105,
+    "events_lost": 0,
+    "delivered_on_attempt": {
+      "2": 18,
+      "3": 108,
+      "4": 557,
+      "5": 422
+    },
+    "seconds_waited_after_attempt": {
+      "1": {
+        "shortest": 8,
+        "longest": 12,
+        "count": 1105
+      },
+      "2": {
+        "shortest": 48,
+        "longest": 72,
+        "count": 1087
+      },
+      "3": {
+        "shortest": 240,
+        "longest": 360,
+        "count": 979
+      },
+      "4": {
+        "shortest": 1441,
+        "longest": 2154,
+        "count": 422
+      }
+    },
+    "minutes_until_the_last_event_arrived_after_recovery": 35.6,
+    "seconds_to_drain": 2137.8
+  },
+  "reconciler": {
+    "exit_code": 0,
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T09:03:41.296552+00:00",
+      "finished_at": "2026-12-25T09:03:41.379088+00:00",
+      "payments_checked": 301,
+      "ledger_transactions_checked": 402,
+      "settlement_checked": true,
+      "settlement_rows": 301,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  },
+  "checks": {
+    "the server was down for the full time": true,
+    "every request got a final answer": true,
+    "no event got through while the server was down": true,
+    "every event took effect exactly once": true,
+    "nothing was dead-lettered": true,
+    "every wait followed the real schedule": true,
+    "the reconciler finds zero mismatches": true
+  }
+}

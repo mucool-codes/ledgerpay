@@ -1,0 +1,90 @@
+{
+  "script": "tests/chaos/test_kills.py",
+  "date_utc": "2026-12-25T08:14:35+00:00",
+  "commit": "33c285177af8b469b7344638cdce7e6cdd39d90c",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "cloud development container (virtual machine); all services and k6 share it",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memory_gib": 15.7
+  },
+  "settings": {
+    "victim": "payments-api",
+    "signal": "SIGKILL",
+    "kills": 3,
+    "seconds_down_each_time": 4.0,
+    "payments_per_second": 6.0,
+    "api": {
+      "LEDGERPAY_TRACE_EXPORT": "log",
+      "LEDGERPAY_TRACE_SAMPLE_RATIO": "1.0",
+      "WEB_CONCURRENCY": "2",
+      "command": "uvicorn services.payments_api.main:create_default_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 25"
+    }
+  },
+  "result": {
+    "payments": 247,
+    "events": 907,
+    "events_lost": 0,
+    "payments_captured_twice": 0,
+    "answers_seen_by_the_client": {
+      "200": 247,
+      "201": 330,
+      "409 idempotency_in_progress": 55,
+      "no answer (ConnectError)": 650,
+      "no answer (ReadError)": 157,
+      "no answer (RemoteProtocolError)": 56
+    },
+    "repeated_requests": 918,
+    "stuck_while_down": [
+      {
+        "unpublished_events": 0,
+        "open_bank_reports": 0,
+        "undecided_payments": 0,
+        "undelivered_events": 0
+      },
+      {
+        "unpublished_events": 0,
+        "open_bank_reports": 0,
+        "undecided_payments": 1,
+        "undelivered_events": 0
+      },
+      {
+        "unpublished_events": 0,
+        "open_bank_reports": 0,
+        "undecided_payments": 2,
+        "undelivered_events": 0
+      }
+    ],
+    "seconds_to_drain_afterwards": 1.4,
+    "duplicate_webhooks_the_merchant_ignored": 0,
+    "seconds_total": 63.5
+  },
+  "reconciler": {
+    "exit_code": 0,
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T08:15:38.197312+00:00",
+      "finished_at": "2026-12-25T08:15:38.570247+00:00",
+      "payments_checked": 7854,
+      "ledger_transactions_checked": 8138,
+      "settlement_checked": true,
+      "settlement_rows": 7854,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  },
+  "checks": {
+    "every request got a final answer": true,
+    "one payment per idempotency key": true,
+    "one bank authorization per payment": true,
+    "one ledger capture per payment, for the right amount": true,
+    "every refund posted once, for the right amount": true,
+    "every event took effect exactly once": true,
+    "the reconciler finds zero mismatches": true,
+    "the kills were felt: some requests got no answer": true
+  }
+}

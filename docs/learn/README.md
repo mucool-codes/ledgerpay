@@ -14,22 +14,23 @@ is updated by every pull request, so it always lists what has actually merged.
 | 02 | [Payments core: API, ledger, idempotency, locks](journal/02-payments-core-api-ledger-idempotency.md) | How a payment moves through the API, how every rupee is posted, and why retries and races cannot double-charge | merged |
 | 02b | [Payments core: telling the bank what moved](journal/02-payments-core-reporting-to-the-bank.md) | Why captures, refunds and voids are reported to the acquirer after commit, and what a lost report means | merged |
 | 02c | [Payments core: a table that remembers what to tell the bank](journal/02-payments-core-acquirer-reports-table.md) | Why a report is saved in the same commit as the money change | merged |
-| 02d | [Payments core: never losing a report to the bank](journal/02-payments-core-resending-reports.md) | The job that sends lost reports, how it survives crashes, and a shutdown bug it uncovered | this PR |
+| 02d | [Payments core: never losing a report to the bank](journal/02-payments-core-resending-reports.md) | The job that sends lost reports, how it survives crashes, and a shutdown bug it uncovered | merged |
 | 03 | [Mock acquirer and test merchant](journal/03-mock-acquirer-and-test-merchant.md) | The fake bank (approve, decline, slow, timeout, settlement file) and the fake merchant that verifies webhook signatures and can be told to fail | merged |
 | 03b | [Compose health CI job](journal/03-compose-health-ci.md) | How CI proves the whole local Docker stack actually boots and stays healthy | merged |
-| 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | in review |
+| 03c | [Acquirer captures, refunds, voids and settlement](journal/03-acquirer-money-movements-and-settlement.md) | How the fake bank learns about captured and refunded money so its settlement file can be compared with the ledger | merged |
 | 04 | [Events: outbox relay, Kafka and webhooks](journal/04-events-outbox-kafka-webhooks.md) | How a payment event gets from the database to a merchant's server: relay, Kafka, signing, retries, dead letters | merged |
-| 04b | [Checking the webhook address at send time](journal/04-send-time-ssrf-check.md) | Why a URL checked once can still be used against us, how the dispatcher connects only to an address it checked, and a local setting that would have reached production | in review |
+| 04b | [Checking the webhook address at send time](journal/04-send-time-ssrf-check.md) | Why a URL checked once can still be used against us, how the dispatcher connects only to an address it checked, and a local setting that would have reached production | merged |
 | 05 | [Cloud: Terraform, OIDC and the deploy pipeline](journal/05-cloud-terraform-oidc-deploy.md) | How the AWS environment is described in code, how GitHub deploys to it without stored keys, and what it costs to leave on | merged (not applied to AWS yet) |
 | 05b | [Cloud: automatic stop near the $10 budget](journal/05-cloud-budget-stop.md) | Why an alarm alone does not limit spending, and how the server and database stop themselves | merged (not applied to AWS yet) |
 | 05c | [Cloud: no development keys in production](journal/05-cloud-no-seed-in-production.md) | How the deploy would have published working API keys, why it would not have started at all, and how CI now boots the production config | merged |
-| 05d | [Cloud: a server with a predictable price](journal/05-cloud-server-without-cpu-credits.md) | How idle health checks can cost money on a cheap server, and why we changed the server type | this PR (not applied to AWS yet) |
-| 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | in review |
+| 05d | [Cloud: a server with a predictable price](journal/05-cloud-server-without-cpu-credits.md) | How idle health checks can cost money on a cheap server, and why we changed the server type | merged (not applied to AWS yet) |
+| 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | merged |
 | 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | merged |
-| 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | this PR |
-| 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | in review |
+| 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | merged |
+| 08 | [Reconciler: does the money add up?](journal/08-reconciler-ledger-and-settlement.md) | The read-only job that checks the ledger against payments and the bank's settlement file, and reports every mismatch with its payment id | merged |
 | 09a | [Making the API cheaper per request](journal/09-api-worker-and-pool-fixes.md) | What limited the payments API, the waste removed from every request, and what has to change before it can run as several processes | merged with its own PR |
 | 09b | [Two payments for one idempotency key](journal/09-idempotency-under-overload.md) | A bug that only appears when a request is slow and not dead, how 10,000 retrying clients found it, and the fencing token that fixes it | merged with its own PR |
+| 09 | [Proof: load tests, a retry storm, killing services](journal/09-load-and-chaos-tests.md) | How every number in the README was measured, how the bottleneck was found, and what the tests broke | merged with its own PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
@@ -44,11 +45,11 @@ is updated by every pull request, so it always lists what has actually merged.
 4. Reference: [`../ledger.md`](../ledger.md) (the posting rules with worked numbers) and
    [`../openapi.json`](../openapi.json) (the generated API description).
 
-## Planned entries (not written yet)
+## After the journal
 
-Load tests (stage 5, second half),
-proof, then
-`interview-prep.md`. Each appears in the table above only when it merges.
+- [`interview-prep.md`](interview-prep.md): resume lines with their proof, two pitches, 25 questions.
+- [`../results/stage-checks.md`](../results/stage-checks.md): every check in the build spec and what proves it.
+  The live AWS checks are still open, because nothing has been deployed yet.
 
 ## How an entry is laid out
 
