@@ -16,9 +16,10 @@ that it was deployed and measured there, not that it is running there.
 | Same machine: from 10 to **40 payments/s held with p99 under 250 ms** (two processes, less waste, 1% of traces recorded) | `load-before.json`, [`load-after-sampling.json`](../results/load-after-sampling.json), repeated in `load-after-sampling-repeat.json` |
 | Wrote a reconciler that compares the ledger with the bank's settlement file and names each mismatched payment | `tests/integration/reconciler/test_reconciler.py` |
 | Traced one payment from API to webhook with OpenTelemetry, with Prometheus metrics and a Grafana dashboard | [`trace-one-payment.txt`](../results/trace-one-payment.txt), `infra/grafana/` |
-| Deployed to AWS with Terraform and GitHub Actions, without stored keys (OIDC), and held 20 payments/s with p99 under 250 ms on one small server, measured over the internet | [`live-load.json`](../results/live-load.json), [the deploy](https://github.com/mucool-codes/ledgerpay/actions/runs/51775723308) |
+| Deployed to AWS with Terraform and GitHub Actions, without stored keys (OIDC), and measured there: 20 payments/s with p99 under 250 ms on one small server, in a one-minute run from a laptop over the internet | [`live-load.json`](../results/live-load.json), [the deploy](https://github.com/mucool-codes/ledgerpay/actions/runs/51775723308) |
 
-Say "simulated bank" and "test machine" without being asked. It is more convincing than being caught.
+Say "simulated bank", "test machine" and "one-minute runs" without being asked. It is more convincing than
+being caught. The 40 payments/s is from the test machine, never from AWS, where 20 was the highest rate tried.
 
 ## The 30-second pitch
 
@@ -51,6 +52,10 @@ Say "simulated bank" and "test machine" without being asked. It is more convinci
 > I also killed each service while payments were running and compared our database, the bank's records and
 > what the merchant received. Nothing was lost or charged twice. A separate job checks the ledger against
 > the bank's file every night, and it found no mismatch after any test.
+>
+> I also deployed it once to AWS with Terraform and GitHub Actions, measured it and deleted it. It met my
+> latency target at up to 20 payments a second. Those were one-minute runs from my laptop, so they prove that
+> the deployment works, not what its limit is.
 
 ## The 25 most likely interview questions
 
@@ -188,6 +193,10 @@ Say "simulated bank" and "test machine" without being asked. It is more convinci
     With OIDC. GitHub gives the job a signed token saying which repository and branch it is. AWS
     checks it and gives a short-lived role. There is no long-lived key to leak. The first deploy
     used it and took about a minute and a half from merge to a passed smoke test.
+    *If they ask how it performed there:* p99 was at most 247 ms at 5, 10 and 20 payments per second,
+    with no errors, in one-minute runs from a laptop over the internet. The highest p99 was at 10 per
+    second, not at 20. With 600 requests, p99 is decided by the slowest 6, so one bad moment moves it.
+    I did not look for the cause, and I would need longer runs from inside the same region to say more.
 
 25. **What would you change for real production traffic?**
     Managed Kafka and Redis, several API servers behind a load balancer, and a database with a

@@ -1,8 +1,8 @@
 """Turn saved result files into Markdown tables, so no number is ever copied by hand.
 
 python -m load.summary docs/results/load-*.json     # print tables
-python -m load.summary --write README.md            # refresh the README's results block
-python -m load.summary --check README.md            # exit 1 if that block is out of date
+python -m load.summary --write README.md            # refresh the README's result blocks
+python -m load.summary --check README.md            # exit 1 if a block is out of date
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-BEGIN, END = "<!-- results:begin (make results) -->", "<!-- results:end -->"
+RESULTS = ("<!-- results:begin (make results) -->", "<!-- results:end -->")
+LIVE = ("<!-- live-results:begin (make results) -->", "<!-- live-results:end -->")
 
 Doc = dict[str, Any]
 
@@ -79,23 +80,25 @@ def describe(path: Path) -> str:
     return "\n".join(out) + "\n"
 
 
-def replace_block(text: str, block: str) -> str:
-    before, rest = text.split(BEGIN, 1)
-    _, after = rest.split(END, 1)
-    return f"{before}{BEGIN}\n{block}{END}{after}"
+def replace_block(text: str, markers: tuple[str, str], block: str) -> str:
+    begin, end = markers
+    before, rest = text.split(begin, 1)
+    _, after = rest.split(end, 1)
+    return f"{before}{begin}\n{block}{end}{after}"
 
 
 def main(argv: list[str]) -> int:
     if argv[:1] in (["--write"], ["--check"]):
-        from load.readme_block import readme_block
+        from load.readme_block import live_block, readme_block
 
         target = ROOT / argv[1]
         have = target.read_text(encoding="utf-8")
-        want = replace_block(have, readme_block())
+        want = replace_block(have, RESULTS, readme_block())
+        want = replace_block(want, LIVE, live_block())
         if argv[0] == "--write":
             target.write_text(want, encoding="utf-8")
         elif have != want:
-            print(f"{argv[1]}: results block is out of date; run `make results`")
+            print(f"{argv[1]}: a results block is out of date; run `make results`")
             return 1
         return 0
     for name in argv:

@@ -25,7 +25,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | 05c | [Cloud: no development keys in production](journal/05-cloud-no-seed-in-production.md) | How the deploy would have published working API keys, why it would not have started at all, and how CI now boots the production config | merged |
 | 05d | [Cloud: a server with a predictable price](journal/05-cloud-server-without-cpu-credits.md) | How idle health checks can cost money on a cheap server, and why we changed the server type | merged (not applied to AWS yet) |
 | 05e | [Cloud: checking the deploy before paying for it](journal/05-cloud-pre-deploy-check.md) | Four faults that only a real deploy would have shown, and how reading the documentation found them first | merged |
-| 05f | [Cloud: the first live run](journal/05-cloud-live-run.md) | Create, deploy by merging, measure and delete, in 37 minutes | this PR |
+| 05f | [Cloud: the first live run](journal/05-cloud-live-run.md) | Create, deploy by merging, measure and delete, in 37 minutes | merged |
 | 06 | [Redis and hardening](journal/06-redis-and-hardening.md) | Rate limits, the API-key cache and revoke, the acquirer circuit breaker, the SSRF guard, graceful shutdown, and the log-secrecy test | merged |
 | 07a | [Trace context in the outbox row](journal/07-trace-context-in-the-outbox.md) | How a trace id survives the hand-off from API to relay to dispatcher: one column and one optional envelope field | merged |
 | 07 | [Observability: metrics, traces, dashboard](journal/07-observability-metrics-traces-dashboard.md) | How to see what the system is doing: metrics and the Grafana dashboard, and one trace from the API to the merchant's webhook | merged |
@@ -33,6 +33,7 @@ is updated by every pull request, so it always lists what has actually merged.
 | 09a | [Making the API cheaper per request](journal/09-api-worker-and-pool-fixes.md) | What limited the payments API, the waste removed from every request, and what has to change before it can run as several processes | merged with its own PR |
 | 09b | [Two payments for one idempotency key](journal/09-idempotency-under-overload.md) | A bug that only appears when a request is slow and not dead, how 10,000 retrying clients found it, and the fencing token that fixes it | merged with its own PR |
 | 09 | [Proof: load tests, a retry storm, killing services](journal/09-load-and-chaos-tests.md) | How every number in the README was measured, how the bottleneck was found, and what the tests broke | merged with its own PR |
+| 09c | [Proof: reading the AWS numbers](journal/09-reading-the-live-results.md) | What three one-minute runs can prove, and what they cannot | this PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
