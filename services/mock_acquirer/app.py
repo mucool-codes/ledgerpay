@@ -7,7 +7,9 @@ Contract (agreed with the payments-core thread):
   to force an outcome in tests). Idempotent on the request id.
   Answers 200 ``{request_id, status: approved|declined|pending, acquirer_ref, reason}``.
 * ``GET /v1/authorizations/{request_id}``  same body for the current result; 404 if never seen.
-* ``GET /v1/settlement``  the settlement CSV (approved authorizations), with injected faults.
+* ``POST /v1/captures``, ``/v1/refunds``, ``/v1/voids``  money movements after authorization,
+  each with its own ``X-Acquirer-Request-Id`` and idempotent on it.
+* ``GET /v1/settlement``  the settlement CSV (capture and refund rows), with injected faults.
 * ``/admin/*``  test controls: config, reset, settlement injection. No auth: internal only.
 """
 
@@ -24,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from libs.common.logging import configure_logging, get_logger
 
 from .config import OUTCOMES, AcquirerConfig, config_from_env
-from .store import DECLINE_REASONS, Injection, Store, request_hash
+from .store import DECLINE_REASONS, Injection, OperationError, OpKind, Store, request_hash
 
 log = get_logger("mock_acquirer")
 
@@ -47,11 +49,23 @@ class InjectRequest(BaseModel):
     delta: StrictInt = 0
 
 
-class SettleRequest(BaseModel):
+class OperationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    request_id: str
-    amount: StrictInt = Field(ge=0)
+    authorization_request_id: str
+    amount: StrictInt = Field(gt=0)
+    payment_id: str | None = None
+    merchant_id: str | None = None
+    simulate: str | None = None  # only "error" is understood here
+
+
+class VoidRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    authorization_request_id: str
+    payment_id: str | None = None
+    merchant_id: str | None = None
+    simulate: str | None = None
 
 
 def create_app(config: AcquirerConfig | None = None) -> FastAPI:
@@ -140,6 +154,73 @@ def create_app(config: AcquirerConfig | None = None) -> FastAPI:
             await asyncio.sleep(delay)
         return store.records[rid].view()
 
+    def run_operation(
+        kind: OpKind,
+        rid: str | None,
+        authorization_request_id: str,
+        amount: int,
+        payment_id: str | None,
+        merchant_id: str | None,
+        simulate: str | None,
+    ) -> dict[str, str | int]:
+        if not rid or len(rid) > 255:
+            raise HTTPException(400, "X-Acquirer-Request-Id header is required (max 255 chars)")
+        if rid not in store.operations and (simulate == "error" or pick_outcome(None) == "error"):
+            raise HTTPException(503, "acquirer unavailable")
+        try:
+            op = store.apply_operation(
+                rid, kind, authorization_request_id, amount, payment_id, merchant_id
+            )
+        except OperationError as exc:
+            raise HTTPException(exc.status, exc.message) from None
+        log.info("operation", kind=kind, request_id=rid, authorization=authorization_request_id)
+        return op.view()
+
+    @app.post("/v1/captures")
+    async def capture(
+        body: OperationRequest,
+        x_acquirer_request_id: Annotated[str | None, Header()] = None,
+    ) -> dict[str, str | int]:
+        return run_operation(
+            "capture",
+            x_acquirer_request_id,
+            body.authorization_request_id,
+            body.amount,
+            body.payment_id,
+            body.merchant_id,
+            body.simulate,
+        )
+
+    @app.post("/v1/refunds")
+    async def refund(
+        body: OperationRequest,
+        x_acquirer_request_id: Annotated[str | None, Header()] = None,
+    ) -> dict[str, str | int]:
+        return run_operation(
+            "refund",
+            x_acquirer_request_id,
+            body.authorization_request_id,
+            body.amount,
+            body.payment_id,
+            body.merchant_id,
+            body.simulate,
+        )
+
+    @app.post("/v1/voids")
+    async def void(
+        body: VoidRequest,
+        x_acquirer_request_id: Annotated[str | None, Header()] = None,
+    ) -> dict[str, str | int]:
+        return run_operation(
+            "void",
+            x_acquirer_request_id,
+            body.authorization_request_id,
+            0,
+            body.payment_id,
+            body.merchant_id,
+            body.simulate,
+        )
+
     @app.get("/v1/authorizations/{request_id}")
     async def lookup(request_id: str) -> dict[str, str | None]:
         rec = store.records.get(request_id)
@@ -178,15 +259,6 @@ def create_app(config: AcquirerConfig | None = None) -> FastAPI:
     async def clear_injections() -> dict[str, int]:
         store.injections.clear()
         return {"injections": 0}
-
-    @app.post("/admin/settlement/settle")
-    async def settle(req: SettleRequest) -> dict[str, int]:
-        """Say the bank settled a different amount than it authorized (e.g. partial capture)."""
-        rec = store.records.get(req.request_id)
-        if rec is None:
-            raise HTTPException(404, "unknown request id")
-        rec.settled_amount = req.amount
-        return {"settled_amount": req.amount}
 
     @app.get("/admin/calls")
     async def calls() -> list[dict[str, str]]:
