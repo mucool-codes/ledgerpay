@@ -1,0 +1,11 @@
+#!/bin/bash
+# First boot only: install Docker and the compose plugin. Deploys happen later over SSM.
+set -euxo pipefail
+dnf install -y docker awscli
+systemctl enable --now docker
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+mkdir -p /opt/ledgerpay
+echo "region=${region} log_group=${log_group} ssm_prefix=${ssm_prefix}" > /opt/ledgerpay/host.conf
