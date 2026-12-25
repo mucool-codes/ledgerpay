@@ -209,6 +209,13 @@ without copying the whole definition.
 
 ## Payments core
 
+### Best-effort report after commit
+Telling another system about something already committed (here: the bank, after a capture)
+happens after our transaction, never inside it, so the other system's outage cannot undo our
+work. The price: a report can be lost, so something else (the reconciler) must notice.
+*Here:* `PaymentService._report`; `test_acquirer_reports.py`.
+*Interview:* "What if the call to the other system fails after you committed?"
+
 ### Cursor pagination
 Instead of "page 3" (`OFFSET`), the client sends the id of the last row it saw and asks for
 rows after it. Rows added or removed meanwhile cannot make a row repeat or vanish. Works here
@@ -372,4 +379,3 @@ The receiver builds a child span from it, so both sides appear in one trace.
 *Here:* stored in `payments.outbox.traceparent`, copied into the Kafka envelope by the relay,
 and never sent to merchants. ADR 009.
 *Interview:* "How do you trace through a message queue?"
-

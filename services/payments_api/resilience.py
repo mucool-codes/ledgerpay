@@ -16,10 +16,15 @@ from __future__ import annotations
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from libs.common.logging import get_logger
-from services.payments_api.acquirer import Acquirer, AcquirerResult, AcquirerUnavailable
+from services.payments_api.acquirer import (
+    Acquirer,
+    AcquirerRejected,
+    AcquirerResult,
+    AcquirerUnavailable,
+)
 
 log = get_logger("payments_api.breaker")
 T = TypeVar("T")
@@ -105,6 +110,9 @@ class CircuitBreaker:
         except AcquirerUnavailable:
             self._record(True, probe)
             raise
+        except AcquirerRejected:
+            self._record(False, probe)  # a refusal is an answer: the bank is up
+            raise
         except BaseException:
             if probe:
                 self._probing = False  # cancelled or a bug: let the next call probe again
@@ -116,7 +124,7 @@ class CircuitBreaker:
 class GuardedAcquirer:
     """An ``Acquirer`` whose every call goes through a ``CircuitBreaker``.
 
-    Any new method added to the Acquirer protocol (capture, refund and void reports) must be
+    Any new method added to the Acquirer protocol must be
     wrapped here the same way: ``return await self.breaker.call(self._inner.method, args...)``.
     """
 
@@ -124,8 +132,22 @@ class GuardedAcquirer:
         self._inner = inner
         self.breaker = breaker
 
-    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult:
-        return await self.breaker.call(self._inner.authorize, request_id, amount, currency)
+    async def authorize(
+        self,
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult:
+        return await self.breaker.call(
+            self._inner.authorize, request_id, amount, currency, payment_id, merchant_id
+        )
+
+    async def report(
+        self, kind: Literal["capture", "refund", "void"], request_id: str, body: dict[str, object]
+    ) -> None:
+        await self.breaker.call(self._inner.report, kind, request_id, body)
 
     async def lookup(self, request_id: str) -> AcquirerResult | None:
         return await self.breaker.call(self._inner.lookup, request_id)

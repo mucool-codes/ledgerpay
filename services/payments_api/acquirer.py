@@ -18,6 +18,10 @@ class AcquirerUnavailable(Exception):
     """Timeout, connection failure or a 5xx: we do not know what the bank decided."""
 
 
+class AcquirerRejected(Exception):
+    """The bank understood a capture, refund or void report and refused it (404, 409, 422)."""
+
+
 @dataclass(frozen=True)
 class AcquirerResult:
     status: Literal["approved", "declined", "pending"]
@@ -26,7 +30,21 @@ class AcquirerResult:
 
 
 class Acquirer(Protocol):
-    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult: ...
+    async def authorize(
+        self,
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult: ...
+
+    async def report(
+        self, kind: Literal["capture", "refund", "void"], request_id: str, body: dict[str, object]
+    ) -> None:
+        """Tell the bank about money that moved, after our commit. ``request_id`` is new per
+        action and reused on retry; the bank is idempotent on it."""
+        ...
 
     async def lookup(self, request_id: str) -> AcquirerResult | None:
         """The acquirer's current answer for a request id, or None if it never saw it."""
@@ -53,14 +71,26 @@ class HttpAcquirer:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def authorize(self, request_id: str, amount: int, currency: str) -> AcquirerResult:
+    async def authorize(
+        self,
+        request_id: str,
+        amount: int,
+        currency: str,
+        payment_id: str | None = None,
+        merchant_id: str | None = None,
+    ) -> AcquirerResult:
         last: Exception | None = None
+        body: dict[str, object] = {"amount": amount, "currency": currency}
+        if payment_id:
+            body["payment_id"] = payment_id
+        if merchant_id:
+            body["merchant_id"] = merchant_id
         for _ in range(self._attempts):
             try:
                 resp = await self._client.post(
                     "/v1/authorize",
                     headers={"X-Acquirer-Request-Id": request_id},
-                    json={"amount": amount, "currency": currency},
+                    json=body,
                 )
             except httpx.HTTPError as exc:  # timeout, refused, reset
                 last = exc
@@ -71,6 +101,27 @@ class HttpAcquirer:
             if resp.status_code != 200:
                 raise AcquirerUnavailable(f"acquirer answered {resp.status_code}")
             return _parse(resp.json())
+        raise AcquirerUnavailable(f"acquirer unreachable: {type(last).__name__}") from last
+
+    async def report(
+        self, kind: Literal["capture", "refund", "void"], request_id: str, body: dict[str, object]
+    ) -> None:
+        path = {"capture": "/v1/captures", "refund": "/v1/refunds", "void": "/v1/voids"}[kind]
+        last: Exception | None = None
+        for _ in range(self._attempts):
+            try:
+                resp = await self._client.post(
+                    path, headers={"X-Acquirer-Request-Id": request_id}, json=body
+                )
+            except httpx.HTTPError as exc:
+                last = exc
+                continue
+            if resp.status_code >= 500:
+                last = AcquirerUnavailable(f"acquirer answered {resp.status_code}")
+                continue
+            if resp.status_code != 200:
+                raise AcquirerRejected(f"acquirer refused {kind}: {resp.status_code}")
+            return
         raise AcquirerUnavailable(f"acquirer unreachable: {type(last).__name__}") from last
 
     async def lookup(self, request_id: str) -> AcquirerResult | None:
