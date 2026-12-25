@@ -10,6 +10,6 @@ SERVICES=(mock-acquirer payments-api outbox-relay webhook-dispatcher reconciler)
 "${C[@]}" up -d --wait redis kafka
 "${C[@]}" run --rm kafka-topics
 "${C[@]}" run --rm migrate
-"${C[@]}" up -d --wait --wait-timeout 240 "${SERVICES[@]}"
+"${C[@]}" up -d --no-build --wait --wait-timeout 240 "${SERVICES[@]}"
 "${C[@]}" ps
 "${C[@]}" exec -T payments-api python -m scripts.smoke_payment

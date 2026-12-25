@@ -10,6 +10,18 @@ variable "github_repo" {
   default     = "mucool-codes/ledgerpay"
 }
 
+variable "github_owner_id" {
+  description = "Numeric id of the repository owner. GitHub puts it in the deploy token, so a new account that takes over an old name is not trusted."
+  type        = number
+  default     = 154615479
+}
+
+variable "github_repo_id" {
+  description = "Numeric id of the repository, from https://api.github.com/repos/<owner>/<name>"
+  type        = number
+  default     = 1510923887
+}
+
 variable "budget_limit_usd" {
   description = "Monthly AWS budget in USD. Mukul chose 10."
   type        = number

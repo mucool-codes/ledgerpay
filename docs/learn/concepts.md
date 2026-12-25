@@ -175,6 +175,8 @@ asks GitHub for a short-lived signed token that says "I am repo X, branch Y". AW
 trust GitHub's signature and hands back temporary credentials, only if the claims match a rule.
 *Here:* `infra/terraform/github_oidc.tf` (the rule allows only `main` of this repo) and the
 `id-token: write` permission in `.github/workflows/deploy.yml`.
+The token names the repository by its permanent ids as well as its name, so someone who later
+takes over an old account name is not trusted.
 *Interview:* "How does your pipeline authenticate to AWS?" OIDC federation, so there is no
 long-lived secret to rotate or leak; the role is limited to one repo and branch.
 
