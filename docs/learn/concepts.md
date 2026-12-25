@@ -247,6 +247,12 @@ races, so Ledgerpay adds row locks. SERIALIZABLE prevents more but aborts and ne
 *Here:* [ADR 003](../adr/003-read-committed-plus-row-locks.md); `test_the_race_the_row_lock_prevents`.
 *Interview:* "Which isolation level did you use and why?"
 
+### Partial index
+An index that covers only the rows matching a `WHERE` condition. When a job looks for the few
+unfinished rows in a table full of finished ones, it stays small and fast.
+*Here:* `acquirer_reports_due_idx` in migration 0003, `outbox_unpublished_idx` in 0001.
+*Interview:* "How do you keep a queue table fast as history grows?"
+
 ### Property-based testing
 Instead of hand-picked examples, state a rule that must always hold ("every posting balances")
 and let a tool (Hypothesis) generate hundreds of random inputs, then shrink a failure to the
