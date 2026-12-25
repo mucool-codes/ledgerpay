@@ -18,6 +18,9 @@ from libs.common.config import get_settings
 
 # A connection used within this many seconds is trusted; an older one is checked first.
 PING_AFTER_IDLE_SECONDS = 1.0
+# How long a request may wait for a free connection. Far below the 30-second idempotency lock, so a
+# busy server says "try again" instead of finishing work whose lock has run out.
+POOL_WAIT_SECONDS = 5.0
 
 
 def make_engine(url: str | None = None) -> AsyncEngine:
@@ -25,7 +28,10 @@ def make_engine(url: str | None = None) -> AsyncEngine:
     as it is returned, so a busy service would keep paying to open new ones."""
     settings = get_settings()
     engine = create_async_engine(
-        url or settings.database_url, pool_size=settings.db_pool_size, max_overflow=0
+        url or settings.database_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=0,
+        pool_timeout=POOL_WAIT_SECONDS,
     )
     _ping_idle_connections(engine)
     return engine

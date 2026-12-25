@@ -9,6 +9,10 @@
 The claim and the work are separate database transactions on purpose: the claim must be
 visible to other requests immediately, while the work must commit (or vanish) as one unit,
 together with the "completed" mark.
+
+The lock is a lease, so its owner may be slow and not dead. Every claim therefore gets a token, and
+saving the marker or the result fails if a retry has taken the key over since. That happens inside
+the work's own transaction, so a late owner's work is rolled back and never applied twice.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -42,11 +47,21 @@ def request_hash(method: str, path: str, body: Any) -> str:
 
 @dataclass
 class Claim:
-    """Result of claiming a key. Exactly one of ``replay`` / ``owned`` is meaningful."""
+    """Result of claiming a key: either a stored answer to ``replay``, or a ``token`` that proves
+    the key is ours until someone takes it over."""
 
     replay: ApiResult | None = None
-    owned: bool = False
+    token: datetime | None = None
     resume: dict[str, Any] | None = None  # marker left by a dead owner
+
+
+def _in_progress() -> ApiError:
+    return ApiError(
+        409,
+        "conflict_error",
+        "idempotency_in_progress",
+        "A request with this Idempotency-Key is still in progress. Retry shortly.",
+    )
 
 
 class Idempotency:
@@ -69,8 +84,9 @@ class Idempotency:
     async def claim(self, merchant_id: str, key: str, req_hash: str) -> Claim:
         for _ in range(5):  # the row can vanish between statements (released); look again
             async with self._factory() as s, s.begin():
-                if await repo.try_insert(s, merchant_id, key, req_hash, self._lock_seconds):
-                    return Claim(owned=True)
+                token = await repo.try_insert(s, merchant_id, key, req_hash, self._lock_seconds)
+                if token is not None:
+                    return Claim(token=token)
                 row = await repo.get(s, merchant_id, key)
                 if row is None:
                     continue
@@ -88,36 +104,44 @@ class Idempotency:
                     )
                 if row.expired:
                     taken = await repo.take_over(s, merchant_id, key, self._lock_seconds)
-                    if taken is not False:
-                        return Claim(owned=True, resume=taken or None)  # type: ignore[arg-type]
-                raise ApiError(
-                    409,
-                    "conflict_error",
-                    "idempotency_in_progress",
-                    "A request with this Idempotency-Key is still in progress. Retry shortly.",
-                )
-        raise ApiError(409, "conflict_error", "idempotency_in_progress", "Retry shortly.")
+                    if taken is not None:
+                        return Claim(token=taken[0], resume=taken[1] or None)
+                raise _in_progress()
+        raise _in_progress()
 
     async def save_marker(
-        self, session: AsyncSession, merchant_id: str, key: str, marker: dict[str, Any]
+        self,
+        session: AsyncSession,
+        merchant_id: str,
+        key: str,
+        claim: Claim,
+        marker: dict[str, Any],
     ) -> None:
-        await repo.save_marker(session, merchant_id, key, marker)
+        assert claim.token is not None
+        if not await repo.save_marker(session, merchant_id, key, claim.token, marker):
+            raise _in_progress()  # taken over: roll this transaction back
 
     async def complete(
         self,
         session: AsyncSession,
         merchant_id: str,
         key: str,
+        claim: Claim,
         result: ApiResult,
         sensitive: bool = False,
     ) -> None:
-        await repo.complete(
-            session, merchant_id, key, result.status_code, self._seal(result.body, sensitive)
-        )
+        assert claim.token is not None
+        body = self._seal(result.body, sensitive)
+        if not await repo.complete(
+            session, merchant_id, key, claim.token, result.status_code, body
+        ):
+            raise _in_progress()  # taken over: roll this transaction back
 
-    async def release(self, merchant_id: str, key: str) -> None:
+    async def release(self, merchant_id: str, key: str, claim: Claim) -> None:
+        """Let the key be used again at once. Does nothing if it is no longer ours."""
+        assert claim.token is not None
         async with self._factory() as s, s.begin():
-            await repo.release(s, merchant_id, key)
+            await repo.release(s, merchant_id, key, claim.token)
 
     async def run(
         self,
@@ -139,8 +163,8 @@ class Idempotency:
         try:
             async with self._factory() as s, s.begin():
                 result = await work(s)
-                await self.complete(s, merchant_id, key, result, sensitive)
+                await self.complete(s, merchant_id, key, claim, result, sensitive)
         except Exception:
-            await self.release(merchant_id, key)
+            await self.release(merchant_id, key, claim)
             raise
         return result

@@ -1,0 +1,93 @@
+{
+  "script": "load/run.py storm (load/storm.js)",
+  "date_utc": "2026-12-25T07:57:43+00:00",
+  "commit": "fd989db29944a1915a235624e1467c199fd0bfc2",
+  "uncommitted_changes": false,
+  "machine": {
+    "where": "cloud development container (virtual machine); all services and k6 share it",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpus": 4,
+    "memory_gib": 15.7
+  },
+  "settings": {
+    "payments": 1000,
+    "copies_of_each": 10,
+    "clients_at_once": 10000,
+    "api_keys": 100,
+    "k6": "grafana/k6:2.4.0",
+    "api": {
+      "LEDGERPAY_TRACE_EXPORT": "log",
+      "LEDGERPAY_TRACE_SAMPLE_RATIO": "1.0",
+      "WEB_CONCURRENCY": "2",
+      "command": "uvicorn services.payments_api.main:create_default_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 25"
+    }
+  },
+  "note": "After both fixes in ADR 015, same settings as retry-storm-before.",
+  "clients": {
+    "seconds": 136.3,
+    "requests_sent": 182969,
+    "answers": {
+      "capture 0": 9,
+      "capture 200": 10000,
+      "capture 409": 24,
+      "capture 503": 44115,
+      "create 0": 5499,
+      "create 201": 10000,
+      "create 409": 232,
+      "create 503": 113090
+    },
+    "got_a_final_answer_to_create": 10000,
+    "got_a_final_answer_to_capture": 10000,
+    "gave_up": 0
+  },
+  "machine_cpu_busy_percent": 83.8,
+  "cores_in_use": {
+    "grafana": 0.01,
+    "kafka": 0.36,
+    "mock-acquirer": 0.12,
+    "outbox-relay": 0.03,
+    "payments-api": 1.34,
+    "postgres": 0.18,
+    "prometheus": 0.01,
+    "redis": 0.04,
+    "test-merchant": 0.11,
+    "test-merchant-b": 0.09,
+    "webhook-dispatcher": 0.16
+  },
+  "seconds_to_drain_afterwards": 0.2,
+  "recorded": {
+    "payments_in_database": 1000,
+    "payments_captured": 1000,
+    "ledger_capture_transactions": 1000,
+    "payments_captured_more_than_once": 0,
+    "paise_captured_in_ledger": 10499500,
+    "bank_authorizations": 1000,
+    "paise_expected": 10499500
+  },
+  "duplicate_charges": 0,
+  "reconciler": {
+    "exit_code": 0,
+    "report": {
+      "result": "pass",
+      "started_at": "2026-12-25T08:00:03.839167+00:00",
+      "finished_at": "2026-12-25T08:00:03.945525+00:00",
+      "payments_checked": 1000,
+      "ledger_transactions_checked": 1000,
+      "settlement_checked": true,
+      "settlement_rows": 1000,
+      "settlement_format": "v2",
+      "payments_skipped_recent": 0,
+      "mismatch_count": 0,
+      "mismatches_by_kind": {},
+      "mismatches": []
+    }
+  },
+  "checks": {
+    "every client got a final answer": true,
+    "one payment per idempotency key": true,
+    "one ledger capture per payment": true,
+    "one bank authorization per payment": true,
+    "the ledger holds exactly the money asked for": true,
+    "the reconciler finds zero mismatches": true
+  }
+}

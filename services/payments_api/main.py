@@ -17,6 +17,7 @@ from libs.common.telemetry.db import trace_engine
 from libs.common.telemetry.http import TelemetryMiddleware
 from libs.common.telemetry.tracing import configure_tracing, shutdown_tracing
 from services.payments_api.acquirer import HttpAcquirer
+from services.payments_api.admission import AdmissionMiddleware
 from services.payments_api.bootstrap import ensure_platform
 from services.payments_api.container import Container, build_container
 from services.payments_api.errors import install_error_handlers
@@ -100,7 +101,9 @@ def create_app(
         response.headers["X-Request-Id"] = rid
         return response
 
-    app.add_middleware(TelemetryMiddleware)  # last added = outermost
+    app.add_middleware(TelemetryMiddleware)
+    # Last added = outermost: turning a request away must cost as little as possible.
+    app.add_middleware(AdmissionMiddleware, limit=container.settings.max_requests_in_flight)
 
     for module in (health, merchants, payments, webhooks):
         app.include_router(module.router)

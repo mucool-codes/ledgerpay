@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import Field
+
 from libs.common.config import Settings
 
 
@@ -25,6 +27,9 @@ class ApiSettings(Settings):
     report_interval_seconds: float = 5.0
     report_first_retry_seconds: float = 15.0
     report_max_retry_seconds: float = 60.0
+    # Requests worked on at once in one process; more than this get 503 with Retry-After. The rate
+    # limit protects us from one merchant, this from all of them together.
+    max_requests_in_flight: int = Field(default=100, gt=0)
     # Rate limit when a merchant has no override of its own: tokens per second and bucket size.
     rate_limit_rps: int = 100
     rate_limit_burst: int = 200
