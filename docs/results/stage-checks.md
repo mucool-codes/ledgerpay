@@ -68,5 +68,5 @@ load runs are on demand and weekly.
 | Goal | Status | Proof |
 | --- | --- | --- |
 | Zero duplicate charges under 10,000 concurrent retried requests | Proven, after a fix | [`retry-storm.json`](retry-storm.json). The first run, [`retry-storm-before.json`](retry-storm-before.json), failed and led to ADR 015 |
-| Weekly load test posts its numbers | Built; first scheduled run is still to come | `.github/workflows/load-test.yml`, Mondays 03:30 UTC. The same jobs passed on the pull request that added them |
+| Weekly load test posts its numbers | Proven | [The first scheduled run](https://github.com/mucool-codes/ledgerpay/actions/runs/52292637886), 2026-12-28, posted its numbers and passed. GitHub started it 8 hours 44 minutes late ([journal 09d](../learn/journal/09-first-weekly-run.md)) |
 | p50/p95/p99 at a stated rate on AWS | Measured at 5, 10 and 20 payments/s, all within the target. One run of 60 seconds each, from a laptop over the internet; the limit was not looked for | [`live-load.json`](live-load.json), [`live-cpu.json`](live-cpu.json) |
