@@ -564,3 +564,9 @@ Break a running system on purpose, then check that it recovered and that nothing
 bugs that only appear between two steps, for example after sending and before saving.
 *Here:* `tests/chaos/`.
 *Interview:* "How do you know your system survives a crash?"
+
+### Scheduled job (cron)
+A job that a clock starts, not a person or a change. A shared scheduler may start it late or skip it, so
+check when it last ran, not only whether the last run passed: a job that never starts never fails.
+*Here:* `schedule` in `.github/workflows/load-test.yml`; journal 09d.
+*Interview:* "Your nightly job stopped running a week ago. How would you have noticed?"

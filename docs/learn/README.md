@@ -33,7 +33,8 @@ is updated by every pull request, so it always lists what has actually merged.
 | 09a | [Making the API cheaper per request](journal/09-api-worker-and-pool-fixes.md) | What limited the payments API, the waste removed from every request, and what has to change before it can run as several processes | merged with its own PR |
 | 09b | [Two payments for one idempotency key](journal/09-idempotency-under-overload.md) | A bug that only appears when a request is slow and not dead, how 10,000 retrying clients found it, and the fencing token that fixes it | merged with its own PR |
 | 09 | [Proof: load tests, a retry storm, killing services](journal/09-load-and-chaos-tests.md) | How every number in the README was measured, how the bottleneck was found, and what the tests broke | merged with its own PR |
-| 09c | [Proof: reading the AWS numbers](journal/09-reading-the-live-results.md) | What three one-minute runs can prove, and what they cannot | this PR |
+| 09c | [Proof: reading the AWS numbers](journal/09-reading-the-live-results.md) | What three one-minute runs can prove, and what they cannot | merged |
+| 09d | [Proof: the first weekly run](journal/09-first-weekly-run.md) | What the scheduled test measured, and why a schedule on GitHub is not a clock | this PR |
 
 3. Decisions: [`../adr/`](../adr/). Read an ADR when a journal entry says "see ADR".
    So far: 001 (schemas and database-enforced rules), 002 (one EC2 host and managed
